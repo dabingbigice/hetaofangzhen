@@ -38,6 +38,7 @@ walnut-feeding-simulation/
 ├── package-lock.json          依赖版本锁定
 ├── tsconfig.json              TypeScript 配置
 ├── vite.config.ts             Vite 配置
+├── .gitignore                 不上传的内容（node_modules、dist、打包中间产物）
 ├── PROJECT_GUIDE.md           本文档（速查表）
 ├── TECHNICAL_DOC.md           项目说明（通俗版，讲原理和调参）
 ├── belt-friction-test.mjs     带面摩擦诊断脚本（根目录）
