@@ -84,13 +84,21 @@ export function makeWalnutGeometry(kind: WalnutKind): THREE.BufferGeometry {
   return geo;
 }
 
+// 核桃仁质量（kg）：1/2 仁实测 3~4 g，取中间值 3.5 g；
+// 1/4 仁体积约为半仁一半，碎仁按更小块取值，三者比例保持 1 : 0.5 : 0.2。
+export const KIND_MASS: Record<WalnutKind, number> = {
+  half: 0.0035,
+  quarter: 0.00175,
+  fragment: 0.0007,
+};
+
 // 碰撞体使用 1~3 个球体组合，比直接用复杂渲染网格更稳定且计算更快。
 export function makeWalnutBody(
   kind: WalnutKind,
   material: CANNON.Material,
 ): CANNON.Body {
   const body = new CANNON.Body({
-    mass: kind === "half" ? 0.005 : kind === "quarter" ? 0.0025 : 0.001,
+    mass: KIND_MASS[kind],
     material,
     linearDamping: 0.05,
     angularDamping: 0.4,

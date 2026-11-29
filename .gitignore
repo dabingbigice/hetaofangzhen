@@ -9,6 +9,9 @@ headless/*.cjs
 headless/walnut*/
 headless/tris.json
 
+# CAD 模型文件（体积较大，不纳入版本管理）
+cad_models/
+
 # 杂项
 *.log
 .DS_Store
