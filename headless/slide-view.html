@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- 诊断用：只渲染滑道与凸轮，相机由 URL 参数控制，用于复现用户视角并对比改动前后。 -->
+<html>
+  <body style="margin: 0; background: #9aa0a6">
+    <script type="module">
+      import * as THREE from "three";
+      import {
+        DEFAULT_CAM_PROFILE,
+        camGeometry,
+        defaultParams,
+        slideSolidGeometry,
+        slidePaths,
+      } from "/src/walnut/devices.ts";
+
+      const q = new URLSearchParams(location.search);
+      const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+      const slide = defaultParams("slide");
+      for (const k of ["trunk", "width", "legLen", "legWidth", "legAngle"]) {
+        if (q.has(k)) slide[k] = Number(q.get(k));
+      }
+      const inc = (slide.incline * Math.PI) / 180;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(1);
+      document.body.appendChild(renderer.domElement);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color("#9aa0a6");
+      scene.add(new THREE.AmbientLight("#ffffff", 1.1));
+      const sun = new THREE.DirectionalLight("#ffffff", 1.6);
+      sun.position.set(-1, 3, 2);
+      scene.add(sun);
+
+      const root = new THREE.Group();
+      root.rotation.z = -inc;
+      scene.add(root);
+      const mat = new THREE.MeshStandardMaterial({ color: "#b9bec4", roughness: 0.85, metalness: 0.05 });
+      root.add(new THREE.Mesh(slideSolidGeometry(slide), mat));
+
+      const T = slide.trunk;
+      const nose = slidePaths(slide).plowL[0];
+      if (q.get("nocam") !== "1") {
+        const g = new THREE.Group();
+        g.position.set(T - 0.06, 0.03, 0.03);
+        g.rotation.y = (num("phase", 0) * Math.PI) / 180;
+        g.add(
+          new THREE.Mesh(
+            camGeometry(0.05, DEFAULT_CAM_PROFILE),
+            new THREE.MeshStandardMaterial({ color: "#2b2f34", roughness: 0.6 }),
+          ),
+        );
+        root.add(g);
+      }
+
+      const toWorld = (x, y, z) => new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 0, 1), -inc);
+      const target = toWorld(num("tx", nose[0]), num("ty", 0.03), num("tz", 0.02));
+      const dist = num("dist", 0.8);
+      const az = (num("az", 180) * Math.PI) / 180;
+      const el = (num("el", 55) * Math.PI) / 180;
+      const cam = new THREE.PerspectiveCamera(num("fov", 40), innerWidth / innerHeight, 0.01, 20);
+      // az=180：相机在上游一侧朝下游看（下游指向画面深处）
+      cam.position.set(
+        target.x + dist * Math.sin(az) * Math.cos(el),
+        target.y + dist * Math.sin(el),
+        target.z + dist * Math.cos(az) * Math.cos(el),
+      );
+      cam.lookAt(target);
+      scene.add(cam);
+      renderer.render(scene, cam);
+      window.__ready = true;
+    </script>
+  </body>
+</html>

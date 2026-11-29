@@ -1,0 +1,603 @@
+// 核桃上料页面：组合三维场景、设备参数、配比和双通道统计。
+import { useEffect, useState } from "react";
+import {
+  VIB_AMP_MAX,
+  VIB_AMP_MIN,
+  WalnutSim,
+  type WalnutStats,
+} from "./WalnutSim";
+import { WalnutScene } from "./WalnutScene";
+import { KIND_LABEL, WALNUT_KINDS } from "./geometry";
+import {
+  CAM_THICKNESS_MAX,
+  CAM_THICKNESS_MIN,
+  CAM_SHIFT_MAX,
+  CAM_SHIFT_MIN,
+  circularCamProfile,
+  DEFAULT_CAM_PROFILE,
+  DIM_FIELDS,
+  mirrorCamProfile,
+  MODE_CAM,
+  MODE_PADDLE,
+  parseCamProfile,
+  symmetricCamProfile,
+  type P2,
+} from "./devices";
+
+// 双通道出料统计：分别显示 A/B 数量、仁种类、速率和总占比。
+function DischargeStats({ stats }: { stats: WalnutStats }) {
+  const lanes = [
+    { lane: "A", color: "#4da3ff", total: stats.collectedA, kinds: stats.kindsA, rate: stats.rateA },
+    { lane: "B", color: "#ffb454", total: stats.collectedB, kinds: stats.kindsB, rate: stats.rateB },
+  ];
+  // 无出料时按 50% 显示，避免除零和空条误导。
+  const sum = stats.collectedA + stats.collectedB;
+  return (
+    <div className="discharge">
+      <div className="discharge-head">双通道出料统计</div>
+      <div className="discharge-cols">
+        {lanes.map((l) => (
+          <div className="discharge-card" key={l.lane}>
+            <div className="discharge-lane">
+              <i style={{ background: l.color }} />
+              {l.lane} 通道
+            </div>
+            <div className="discharge-value">
+              {l.total}
+              <span> 个</span>
+            </div>
+            {WALNUT_KINDS.map((k) => (
+              <div className="discharge-kind" key={k}>
+                <span>{KIND_LABEL[k]}</span>
+                <b>{l.kinds[k]}</b>
+              </div>
+            ))}
+            <div className="discharge-kind">
+              <span>出料速率</span>
+              <b>{l.rate} /min</b>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="discharge-bar">
+        <div
+          style={{
+            width: `${sum ? (stats.collectedA / sum) * 100 : 50}%`,
+            background: "#4da3ff",
+          }}
+        />
+        <div style={{ flex: 1, background: "#ffb454" }} />
+      </div>
+      <div className="discharge-total">合计 {sum} 个 · A 占 {stats.splitA}%</div>
+    </div>
+  );
+}
+
+// A/B 通道队列曲线，横轴为时间、纵轴为队列中核桃数量。
+function QueueChart({ stats }: { stats: WalnutStats }) {
+  const history = stats.history;
+  const W = 248;
+  const H = 70;
+  if (history.length < 2) return <div className="chart-empty">采集数据中…</div>;
+  const t0 = history[0].t;
+  const span = Math.max(history[history.length - 1].t - t0, 1);
+  const maxV = Math.max(8, ...history.map((h) => Math.max(h.qa, h.qb)));
+  const line = (key: "qa" | "qb") =>
+    history
+      .map((h) => {
+        const x = ((h.t - t0) / span) * W;
+        const y = H - (h[key] / maxV) * (H - 6);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+  return (
+    <div className="chart">
+      <svg width={W} height={H}>
+        <polyline points={line("qa")} fill="none" stroke="#4da3ff" strokeWidth={1.5} />
+        <polyline points={line("qb")} fill="none" stroke="#ffb454" strokeWidth={1.5} />
+      </svg>
+      <div className="chart-legend">
+        <span><i style={{ background: "#4da3ff" }} />A 通道队列</span>
+        <span><i style={{ background: "#ffb454" }} />B 通道队列</span>
+        <span className="chart-max">峰值 {maxV}</span>
+      </div>
+    </div>
+  );
+}
+
+export function WalnutApp() {
+  // 页面只创建一个仿真对象，三维场景和所有控件共享同一物理世界。
+  const [sim] = useState(() => new WalnutSim());
+  // 暴露给无头测试脚本，后台标签页 rAF 被节流时可同步驱动物理步。
+  (window as unknown as { __walnut?: typeof sim }).__walnut = sim;
+  const [stats, setStats] = useState<WalnutStats>(() => sim.snapshot());
+  const [angle, setAngle] = useState(() => Math.round(sim.angle()));
+  const [vib, setVib] = useState(sim.vibAmp());
+  const [mode, setMode] = useState(sim.mode());
+  const [camSpeed, setCamSpeed] = useState(sim.camSpeed());
+  const [incline, setIncline] = useState(sim.incline());
+  const [speed, setSpeed] = useState(sim.feedSpeed());
+  const [outSpeed, setOutSpeedState] = useState(sim.outSpeed());
+  // 配比初值从仿真读取：启动时若还原了存档，这里才会显示存档里的配比。
+  const [mix, setMix] = useState(() => ({
+    half: sim.config.mixHalf,
+    quarter: sim.config.mixQuarter,
+    fragment: sim.config.mixFragment,
+  }));
+  const [dims, setDims] = useState<Record<string, number>>(() => ({ ...sim.slideParams() }));
+  const [camSwing, setCamSwingState] = useState(sim.camSwing());
+  const [camThick, setCamThickState] = useState(sim.camThickness());
+  const [camShift, setCamShiftState] = useState(sim.camShift());
+  const [camText, setCamText] = useState(() => sim.camProfileText());
+  const [camMsg, setCamMsg] = useState("");
+  const [camErr, setCamErr] = useState(false);
+  // 配置存档状态：是否已有存档，以及保存/清除后的提示。
+  const [cfgSaved, setCfgSaved] = useState(() => sim.hasSavedConfig());
+  const [cfgMsg, setCfgMsg] = useState(() => (sim.hasSavedConfig() ? "已载入上次保存的配置" : ""));
+  const [cfgErr, setCfgErr] = useState(false);
+
+  // 统一从仿真读取最新快照，供所有参数控件和统计面板刷新。
+  const refresh = () => setStats(sim.snapshot());
+
+  // 把所有参数控件从仿真重新读一遍，重置布局等整体性操作后使用。
+  const syncAll = () => {
+    setAngle(Math.round(sim.angle()));
+    setVib(sim.vibAmp());
+    setMode(sim.mode());
+    setCamSpeed(sim.camSpeed());
+    setIncline(sim.incline());
+    setSpeed(sim.feedSpeed());
+    setOutSpeedState(sim.outSpeed());
+    setMix({
+      half: sim.config.mixHalf,
+      quarter: sim.config.mixQuarter,
+      fragment: sim.config.mixFragment,
+    });
+    setDims({ ...sim.slideParams() });
+    setCamSwingState(sim.camSwing());
+    setCamThickState(sim.camThickness());
+    setCamShiftState(sim.camShift());
+    setCamText(sim.camProfileText());
+  };
+
+  // 应用型线并同步文本框、提示和三维几何（refresh 触发 React 重渲染）。
+  const applyProfile = (points: P2[], label: string) => {
+    const err = sim.setCamProfile(points);
+    if (err) {
+      setCamErr(true);
+      setCamMsg(err);
+      return;
+    }
+    setCamErr(false);
+    setCamMsg(`已应用${label}：${points.length} 个控制点`);
+    setCamText(sim.camProfileText());
+    refresh();
+  };
+
+  // 统计每 200ms 刷新；卸载页面时清理定时器。
+  useEffect(() => {
+    const id = setInterval(refresh, 200);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sim]);
+
+  // 挡板角度单独刷新，避免与统计刷新耦合。
+  useEffect(() => {
+    const id = setInterval(() => setAngle(Math.round(sim.angle())), 200);
+    return () => clearInterval(id);
+  }, [sim]);
+
+  // 状态优先级：暂停 > 堵塞 > 正常。
+  const status = !stats.running
+    ? { label: "已暂停", cls: "idle" }
+    : stats.jammed
+      ? { label: "检测到堵塞", cls: "blocked" }
+      : { label: "运行正常", cls: "ok" };
+
+  // 汇总指标统一格式化为“名称, 数值”后交给网格渲染。
+  const items: Array<[string, string]> = [
+    ["仿真时间", `${stats.time.toFixed(1)} s`],
+    ["吞吐量", `${stats.throughputPerMin} 个/min`],
+    ["A 通道占比", `${stats.splitA}%`],
+    ["堵塞次数", `${stats.jamCount}`],
+    ["收集 A / B", `${stats.collectedA} / ${stats.collectedB}`],
+    ["堵塞时长", `${stats.jamTime.toFixed(1)} s`],
+    ["队列 A / B", `${stats.queueA} / ${stats.queueB}`],
+    ["上游队列", `${stats.queueJ}`],
+    ["通道带粒数", `${stats.beltCount}`],
+    ["粒间距", `${stats.headway} s`],
+    ["掉落丢失", `${stats.lost}`],
+  ];
+
+  // 配比 state 的键映射到仿真配置字段。
+  const mixKey = { half: "mixHalf", quarter: "mixQuarter", fragment: "mixFragment" } as const;
+
+  return (
+    <div className="app">
+      <WalnutScene sim={sim} />
+      <header className="panel header">
+        <h1>核桃双通道分料仿真</h1>
+        <p>振动盘单粒上料 · 50cm 上料带 · 人字形重力滑道+摆动凸轮分料 · 双 25cm 独立出料带</p>
+      </header>
+
+      <aside className="panel stats">
+        <div className="stats-head">
+          <span>分料分析</span>
+          <span className={`badge ${status.cls}`}>{status.label}</span>
+        </div>
+
+        <DischargeStats stats={stats} />
+
+        <div className="device-editor">
+          {/* 分料机构切换：凸轮连续旋转，挡板模式允许手动调角度。 */}
+          <div className="mode-row">
+            <span className="slider-label">分料机构</span>
+            <button
+              className={`btn${mode === MODE_CAM ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_CAM);
+                setMode(MODE_CAM);
+                refresh();
+              }}
+            >
+              摆动凸轮
+            </button>
+            <button
+              className={`btn${mode === MODE_PADDLE ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_PADDLE);
+                setMode(MODE_PADDLE);
+                refresh();
+              }}
+            >
+              固定挡板
+            </button>
+          </div>
+          {mode === MODE_CAM ? (
+            <>
+              <label className="slider">
+                <span className="slider-label">
+                  凸轮摆动 <b>{camSpeed.toFixed(2)}</b> Hz
+                </span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1.6}
+                  step={0.05}
+                  value={camSpeed}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setCamSpeed(v);
+                    setCamSpeed(v);
+                    refresh();
+                  }}
+                />
+              </label>
+              {/* 摆幅即时生效，只改运动学相位，不需要重建碰撞体。 */}
+              <label className="slider">
+                <span className="slider-label">
+                  凸轮摆幅 <b>±{camSwing}</b> °（总行程 {camSwing * 2}°）
+                </span>
+                <input
+                  type="range"
+                  min={30}
+                  max={180}
+                  step={5}
+                  value={camSwing}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setCamSwing(v);
+                    setCamSwingState(v);
+                    refresh();
+                  }}
+                />
+              </label>
+              {/* 厚度沿滑道法向挤出：改动会同步重建渲染网格与 Cannon 碰撞体。 */}
+              <label className="slider">
+                <span className="slider-label">
+                  凸轮厚度 <b>{(camThick * 100).toFixed(1)}</b> cm（法向高度）
+                </span>
+                <input
+                  type="range"
+                  min={CAM_THICKNESS_MIN}
+                  max={CAM_THICKNESS_MAX}
+                  step={0.005}
+                  value={camThick}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setCamThickness(v);
+                    setCamThickState(sim.camThickness());
+                    refresh();
+                  }}
+                />
+              </label>
+              {/* 凸轮沿斜面纵向移动：0 为默认安装位，正值向下游（箭头方向）、负值向上游。 */}
+              <label className="slider">
+                <span className="slider-label">
+                  凸轮沿斜面位移{" "}
+                  <b>
+                    {camShift > 0 ? "+" : ""}
+                    {(camShift * 100).toFixed(0)}
+                  </b>{" "}
+                  cm（+ 下游 / − 上游）
+                </span>
+                <input
+                  type="range"
+                  min={CAM_SHIFT_MIN}
+                  max={CAM_SHIFT_MAX}
+                  step={0.005}
+                  value={camShift}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setCamShift(v);
+                    setCamShiftState(sim.camShift());
+                    refresh();
+                  }}
+                />
+              </label>
+              {/* 凸轮型线编辑：同一份控制点同时驱动渲染网格与 Cannon 碰撞体。 */}
+              <div className="cam-editor">
+                <span className="slider-label">
+                  凸轮型线（每行 x, z，单位 m；当前 {sim.camProfile.length} 点）
+                </span>
+                <textarea
+                  className="cam-text"
+                  rows={6}
+                  spellCheck={false}
+                  value={camText}
+                  onChange={(e) => setCamText(e.target.value)}
+                />
+                <div className="cam-btns">
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      const r = parseCamProfile(camText);
+                      if (typeof r === "string") {
+                        setCamErr(true);
+                        setCamMsg(r);
+                        return;
+                      }
+                      applyProfile(r, "自定义曲线");
+                    }}
+                  >
+                    应用曲线
+                  </button>
+                  <button className="btn" onClick={() => applyProfile(DEFAULT_CAM_PROFILE, "CAD 原型")}>
+                    CAD 原型
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => applyProfile(mirrorCamProfile(sim.camProfile), "左右镜像")}
+                  >
+                    左右镜像
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => applyProfile(symmetricCamProfile(sim.camProfile), "左右对称")}
+                  >
+                    左右对称
+                  </button>
+                  <button className="btn" onClick={() => applyProfile(circularCamProfile(), "圆形")}>
+                    圆形
+                  </button>
+                </div>
+                <div className={`cam-msg${camErr ? " err" : ""}`}>{camMsg}</div>
+              </div>
+            </>
+          ) : (
+            <label className="slider">
+              <span className="slider-label">
+                挡板角度 <b>{angle}</b> °（0° 居中，负→B，正→A）
+              </span>
+              <input
+                type="range"
+                min={-10}
+                max={10}
+                step={1}
+                value={angle}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  sim.setAngle(v);
+                  setAngle(v);
+                  refresh();
+                }}
+              />
+            </label>
+          )}
+          {/* 滑道尺寸变化会重建整板几何，并重新对齐两条出料带。 */}
+          <div className="mode-row">
+            <span className="slider-label">滑道手动编辑</span>
+          </div>
+          {DIM_FIELDS.map((f) => (
+            <label className="slider" key={f.key}>
+              <span className="slider-label">
+                {f.label} <b>{f.deg ? dims[f.key] : Math.round(dims[f.key] * 100)}</b>
+                {f.deg ? " °" : " cm"}
+              </span>
+              <input
+                type="range"
+                min={f.min}
+                max={f.max}
+                step={f.step}
+                value={dims[f.key]}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  sim.setSlideParams({ [f.key]: v });
+                  setDims({ ...dims, [f.key]: v });
+                  refresh();
+                }}
+              />
+            </label>
+          ))}
+          {/* 振动幅度影响盘底上下速度和实际出料间隔；大幅度时上料间隔会饱和。 */}
+          <label className="slider">
+            <span className="slider-label">
+              振动幅度 <b>{vib.toFixed(2)}</b> m/s
+            </span>
+            <input
+              type="range"
+              min={VIB_AMP_MIN}
+              max={VIB_AMP_MAX}
+              step={0.05}
+              value={vib}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.setVibAmp(v);
+                setVib(v);
+                refresh();
+              }}
+            />
+          </label>
+          {/* 倾角越大，核桃沿滑道下滑的重力分量越大。 */}
+          <label className="slider">
+            <span className="slider-label">
+              滑道倾角 <b>{incline}</b> °
+            </span>
+            <input
+              type="range"
+              min={10}
+              max={35}
+              step={1}
+              value={incline}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.setIncline(v);
+                setIncline(v);
+                refresh();
+              }}
+            />
+          </label>
+          {/* 只修改 feed=1 的上料带，不改变两条出料带速度。 */}
+          <label className="slider">
+            <span className="slider-label">
+              上料带速 <b>{speed.toFixed(1)}</b> m/s
+            </span>
+            <input
+              type="range"
+              min={0.5}
+              max={2.5}
+              step={0.1}
+              value={speed}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.setFeedSpeed(v);
+                setSpeed(v);
+                refresh();
+              }}
+            />
+          </label>
+          {/* 只修改 obs=1 的两条出料带，A/B 双通道共用同一速度。 */}
+          <label className="slider">
+            <span className="slider-label">
+              出料带速 <b>{outSpeed.toFixed(1)}</b> m/s
+            </span>
+            <input
+              type="range"
+              min={0.1}
+              max={1.5}
+              step={0.1}
+              value={outSpeed}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.setOutSpeed(v);
+                setOutSpeedState(v);
+                refresh();
+              }}
+            />
+          </label>
+          {/* 三类核桃的配比直接传给仿真，生成时按权重随机选择。 */}
+          {WALNUT_KINDS.map((k) => (
+            <label className="slider" key={k}>
+              <span className="slider-label">
+                {KIND_LABEL[k]}配比 <b>{mix[k]}</b>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={mix[k]}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  const next = { ...mix, [k]: v };
+                  setMix(next);
+                  sim.setConfig({ [mixKey[k]]: v });
+                  refresh();
+                }}
+              />
+            </label>
+          ))}
+        </div>
+
+        <div className="stats-grid">
+          {items.map(([label, value]) => (
+            <div className="stat" key={label}>
+              <div className="stat-value">{value}</div>
+              <div className="stat-label">{label}</div>
+            </div>
+          ))}
+        </div>
+        <QueueChart stats={stats} />
+      </aside>
+
+      <div className="panel controls">
+        {/* 暂停只停止 step；重置清空核桃和统计；重置布局还会恢复设备尺寸。 */}
+        <button
+          className="btn primary"
+          onClick={() => {
+            sim.running = !sim.running;
+            refresh();
+          }}
+        >
+          {stats.running ? "暂停" : "继续"}
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            sim.reset();
+            refresh();
+          }}
+        >
+          重置仿真
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            sim.resetLayout();
+            syncAll();
+            setCamMsg("");
+            setCamErr(false);
+            refresh();
+          }}
+        >
+          重置布局
+        </button>
+        {/* 保存配置只写入浏览器本地存储，下次打开自动还原；清除后恢复默认启动。 */}
+        <button
+          className="btn"
+          onClick={() => {
+            const err = sim.saveConfig();
+            setCfgErr(err !== null);
+            setCfgSaved(sim.hasSavedConfig());
+            setCfgMsg(err ?? "已保存当前配置，下次打开自动还原");
+          }}
+        >
+          保存配置
+        </button>
+        <button
+          className="btn"
+          disabled={!cfgSaved}
+          onClick={() => {
+            sim.clearSavedConfig();
+            setCfgSaved(false);
+            setCfgErr(false);
+            setCfgMsg("已清除保存的配置，下次打开恢复默认（当前运行不受影响）");
+          }}
+        >
+          清除保存
+        </button>
+        {cfgMsg && <span className={`cfg-msg${cfgErr ? " err" : ""}`}>{cfgMsg}</span>}
+      </div>
+    </div>
+  );
+}

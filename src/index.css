@@ -1,0 +1,456 @@
+/* 全局样式：统一盒模型、页面尺寸、字体和仿真画布布局。 */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  overflow: hidden;
+  background: #dfe3e6;
+}
+
+/* 页面与三维画布：画布绝对铺满，业务面板浮在上层。 */
+.app {
+  position: relative;
+  height: 100%;
+}
+
+.app > canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* 浮层面板：半透明深色背景加模糊，保证覆盖在三维场景上仍可读。 */
+.panel {
+  position: absolute;
+  background: rgba(18, 22, 26, 0.78);
+  backdrop-filter: blur(8px);
+  color: #e8eef2;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* 左上角标题区。 */
+.header {
+  top: 16px;
+  left: 16px;
+  padding: 10px 16px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.header p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #9fb0bc;
+}
+
+/* 右侧统计面板：固定宽度并在内容过高时内部滚动。 */
+.stats {
+  top: 16px;
+  right: 16px;
+  width: 280px;
+  padding: 12px 16px 14px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.stats-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+/* 状态徽章：不同运行状态使用不同颜色。 */
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.badge.ok {
+  background: rgba(46, 164, 79, 0.25);
+  color: #6fdc8c;
+}
+
+.badge.blocked {
+  background: rgba(226, 163, 60, 0.25);
+  color: #ffc46b;
+}
+
+.badge.idle {
+  background: rgba(160, 170, 180, 0.25);
+  color: #c3ccd4;
+}
+
+/* 指标网格：两列展示统计值，数字使用等宽数字避免跳动。 */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 11px;
+  color: #9fb0bc;
+  margin-top: 1px;
+}
+
+/* 队列曲线及图例。 */
+.chart {
+  margin-top: 12px;
+}
+
+.chart svg {
+  display: block;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+}
+
+.chart-empty {
+  margin-top: 12px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #9fb0bc;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+}
+
+.chart-legend {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #9fb0bc;
+}
+
+.chart-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+}
+
+.chart-max {
+  margin-left: auto;
+}
+
+/* 底部控制条：水平排列并在窄屏时自动换行。 */
+.controls {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 10px 18px;
+  max-width: calc(100vw - 32px);
+}
+
+/* 通用按钮及主要/危险操作变体。 */
+.btn {
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e8eef2;
+  background: #3a4148;
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: #2ea44f;
+  color: #fff;
+}
+
+.btn:hover {
+  filter: brightness(1.15);
+}
+
+/* 滑杆控件：标签在上、输入条在下。 */
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.slider-label {
+  font-size: 11px;
+  color: #9fb0bc;
+  white-space: nowrap;
+}
+
+.slider-label b {
+  color: #e8eef2;
+  font-variant-numeric: tabular-nums;
+}
+
+.slider input {
+  width: 110px;
+  accent-color: #2ea44f;
+}
+
+/* 设备编辑工具条。 */
+.toolbar {
+  left: 16px;
+  top: 86px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+}
+
+.toolbar .btn {
+  padding: 6px 12px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.btn.danger {
+  background: #a33a3a;
+  margin-top: 4px;
+}
+
+/* 设备参数编辑区。 */
+.device-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* 双通道出料统计卡片与占比条。 */
+.discharge {
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.discharge-head {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.discharge-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.discharge-card {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.discharge-lane {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #9fb0bc;
+}
+
+.discharge-lane i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.discharge-value {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 2px 0 4px;
+}
+
+.discharge-value span {
+  font-size: 11px;
+  font-weight: 400;
+  color: #9fb0bc;
+}
+
+.discharge-kind {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  color: #9fb0bc;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.discharge-kind b {
+  color: #e6ebef;
+  font-weight: 600;
+}
+
+.discharge-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.discharge-total {
+  font-size: 11px;
+  color: #9fb0bc;
+  margin-top: 5px;
+}
+
+/* 编辑器标题、模式切换行和提示文字。 */
+.editor-title {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editor-title .pos {
+  font-weight: 400;
+  font-size: 11px;
+  color: #9fb0bc;
+  font-variant-numeric: tabular-nums;
+}
+
+.device-editor .slider input {
+  width: 100%;
+}
+
+.mode-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mode-row .btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.hint {
+  font-size: 12px;
+  color: #9fb0bc;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* 窄屏适配：隐藏副标题、缩小统计面板并让曲线自适应宽度。 */
+@media (max-width: 760px) {
+  .header p {
+    display: none;
+  }
+
+  .header {
+    max-width: 44vw;
+  }
+
+  .stats {
+    width: 240px;
+    right: 8px;
+    padding: 10px 12px;
+  }
+
+  .stat-value {
+    font-size: 14px;
+  }
+
+  .chart svg {
+    width: 100%;
+  }
+}
+
+/* 凸轮型线编辑区：深色面板内的等宽文本框与操作按钮。 */
+.cam-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 2px 0 4px;
+}
+
+.cam-text {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 92px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #e8eef2;
+  font: 11px/1.45 ui-monospace, Consolas, "Courier New", monospace;
+}
+
+.cam-text:focus {
+  outline: none;
+  border-color: #2ea44f;
+}
+
+.cam-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cam-btns .btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.cam-msg {
+  min-height: 14px;
+  font-size: 11px;
+  color: #7fd3a0;
+}
+
+.cam-msg.err {
+  color: #ff9b8f;
+}
+
+/* 配置存档提示与禁用态按钮。 */
+.cfg-msg {
+  font-size: 12px;
+  color: #7fd3a0;
+}
+
+.cfg-msg.err {
+  color: #ff9b8f;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  filter: none;
+}

@@ -1,0 +1,676 @@
+// 核桃仿真设备定义：设备参数、滑道几何、默认布局和 Cannon 刚体构建。
+import * as CANNON from "cannon-es";
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+// 三类设备：振动盘、传送带和人字形滑道。
+export type DeviceType = "bowl" | "belt" | "slide";
+
+// 设备实例：id 用于重建，x/z/yaw 定义布局，params 保存尺寸和运行参数。
+export interface DeviceState {
+  id: number;
+  type: DeviceType;
+  x: number;
+  z: number;
+  yaw: number;
+  params: Record<string, number>;
+}
+
+export interface DeviceMaterials {
+  belt: CANNON.Material;
+  walnut: CANNON.Material;
+  rail: CANNON.Material;
+}
+
+// 构建结果：bodies 用于销毁，kinematics 保存需要每步设置速度/姿态的运动学刚体。
+export interface BuiltDevice {
+  bodies: CANNON.Body[];
+  kinematics: { body: CANNON.Body; home: CANNON.Vec3; dir?: number }[];
+}
+
+// 设备中文名和全局常量：两种分料模式、带面高度、凸轮安装位置。
+export const DEVICE_LABEL: Record<DeviceType, string> = {
+  bowl: "振动盘",
+  belt: "传送带",
+  slide: "人字形重力分料滑道",
+};
+
+export const MODE_CAM = 0;
+export const MODE_PADDLE = 1;
+export const BELT_TOP = 0.2;
+export const CAM_S = 0.35;
+
+// 按设备类型返回默认参数；滑道参数同时决定渲染和碰撞几何。
+export function defaultParams(type: DeviceType): Record<string, number> {
+  switch (type) {
+    case "bowl":
+      return { vibAmp: 0.6 };
+    case "belt":
+      return { speed: 2.2, length: 5.6, width: 0.15, baseY: 0 };
+    case "slide":
+      return {
+        incline: 25,
+        trunk: 0.4,
+        legLen: 0.86,
+        legAngle: 45,
+        legWidth: 0.25,
+        width: 0.5,
+        mode: MODE_CAM,
+        camSpeed: 1.6,
+        angle: 0,
+      };
+  }
+}
+
+// 滑道腿出口点：x/y/z 是世界坐标，yaw 是出口方向。
+export interface LegEnd {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+// 平面路径点：psi 为切线方向，s 为从入口起算的弧长。
+export interface PlanPt {
+  x: number;
+  z: number;
+  psi: number;
+  s: number;
+}
+
+// 腿中心线：直斜段 -> 圆弧转弯 -> 平行出口段（出口与主带同向）；尺寸全部由滑道参数驱动
+const LEG_BASE = 0.857;
+// 生成一条腿的平面中心线：斜直段 -> 圆弧转弯 -> 与主带同向的出口段。
+export function legCenter(p: Record<string, number>, sign: number): PlanPt[] {
+  const T = p.trunk;
+  const splay = ((p.legAngle ?? 45) * Math.PI) / 180;
+  const scale = (p.legLen ?? LEG_BASE) / LEG_BASE;
+  const L1 = 0.45 * scale;
+  const R = 0.2 * scale;
+  const L2 = 0.25 * scale;
+  const hw = (p.legWidth ?? 0.25) / 2;
+  const psi0 = sign * splay;
+  // d 是斜段单位方向，rn 是右侧法向，用于计算圆弧圆心。
+  const d: P2 = [Math.cos(splay), sign * Math.sin(splay)];
+  const rn: P2 = [Math.sin(splay), -sign * Math.cos(splay)];
+  const pts: PlanPt[] = [];
+  let x = T + 0.02;
+  let z = sign * 0.09 * (hw / 0.125);
+  let s = 0;
+  pts.push({ x, z, psi: psi0, s });
+  for (const u of [L1 / 2, L1]) {
+    const ds = u - s;
+    x += d[0] * ds;
+    z += d[1] * ds;
+    s = u;
+    pts.push({ x, z, psi: psi0, s });
+  }
+  // 圆弧用 3 段采样近似，既平滑又避免生成过多碰撞三角面。
+  const cx = x + rn[0] * R;
+  const cz = z + rn[1] * R;
+  const arcLen = R * splay;
+  for (let i = 1; i <= 3; i++) {
+    const psi = psi0 * (1 - i / 3);
+    x = cx - sign * Math.sin(psi) * R;
+    z = cz + sign * Math.cos(psi) * R;
+    s = L1 + (arcLen * i) / 3;
+    pts.push({ x, z, psi, s });
+  }
+  for (const u of [L2 / 2, L2]) {
+    x += u - (s - L1 - arcLen);
+    s = L1 + arcLen + u;
+    pts.push({ x, z, psi: 0, s });
+  }
+  return pts;
+}
+
+// 把平面腿出口按倾角旋转到三维世界，供两条出料带自动对齐。
+export function legEnds(s: DeviceState): LegEnd[] {
+  const t = (s.params.incline * Math.PI) / 180;
+  const c = Math.cos(t);
+  const sn = Math.sin(t);
+  return [-1, 1].map((sign) => {
+    const pts = legCenter(s.params, sign);
+    const e = pts[pts.length - 1];
+    // 整板绕 Z 刚性旋转：世界 x = 平面 x·cosθ，落差 = 平面 x·sinθ
+    return { x: s.x + e.x * c, y: BELT_TOP - e.x * sn, z: s.z + e.z, yaw: 0 };
+  });
+}
+
+// 二维点类型，约定为 [x, z] 或轮廓坐标。
+export type P2 = [number, number];
+
+// 用二次贝塞尔曲线把入口边缘平滑连接到腿的外缘。
+function quadPts(p0: P2, pc: P2, p1: P2, n = 8): P2[] {
+  const out: P2[] = [];
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    const a = (1 - u) * (1 - u);
+    const b = 2 * u * (1 - u);
+    const c = u * u;
+    out.push([a * p0[0] + b * pc[0] + c * p1[0], a * p0[1] + b * pc[1] + c * p1[1]]);
+  }
+  return out;
+}
+
+// 平面向量小工具：减、加、数乘、归一化。
+const vSub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
+const vAdd = (a: P2, b: P2): P2 => [a[0] + b[0], a[1] + b[1]];
+const vScale = (a: P2, k: number): P2 => [a[0] * k, a[1] * k];
+const vNorm = (a: P2): P2 => {
+  const l = Math.hypot(a[0], a[1]) || 1;
+  return [a[0] / l, a[1] / l];
+};
+
+// 两条直线交点：直线 1 过 p1 沿方向 d1，直线 2 过 p2 沿方向 d2；平行时退回 p1。
+function lineCross(p1: P2, d1: P2, p2: P2, d2: P2): P2 {
+  const den = d1[0] * d2[1] - d1[1] * d2[0];
+  if (Math.abs(den) < 1e-9) return p1;
+  const t = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den;
+  return [p1[0] + d1[0] * t, p1[1] + d1[1] * t];
+}
+
+// 圆角倒角：路径经 A→B→C 在 B 处拐弯，用半径 r 的圆弧替换尖角 B。
+// 返回沿路径方向（A→C）的圆弧采样点，首尾是两条直线上的切点，B 本身不在路径上。
+export function filletArc(A: P2, B: P2, C: P2, r: number, n = 8): P2[] {
+  const u1 = vNorm(vSub(A, B));
+  const u2 = vNorm(vSub(C, B));
+  const dot = Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]));
+  const half = Math.acos(dot) / 2;
+  // 接近直线时无需倒角。
+  if (half < 1e-3) return [];
+  // 切点到顶点的距离，以及角平分线上的圆心。
+  const t = r / Math.tan(half);
+  const P1 = vAdd(B, vScale(u1, t));
+  const P2p = vAdd(B, vScale(u2, t));
+  const c = vAdd(B, vScale(vNorm(vAdd(u1, u2)), r / Math.sin(half)));
+  // 只走劣弧（圆心角 = π − 夹角），它经过背离顶点一侧的圆头。
+  const a1 = Math.atan2(P1[1] - c[1], P1[0] - c[0]);
+  let da = Math.atan2(P2p[1] - c[1], P2p[0] - c[0]) - a1;
+  while (da > Math.PI) da -= 2 * Math.PI;
+  while (da < -Math.PI) da += 2 * Math.PI;
+  const out: P2[] = [P1];
+  for (let i = 1; i < n; i++) {
+    const a = a1 + (da * i) / n;
+    out.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]);
+  }
+  out.push(P2p);
+  return out;
+}
+
+// 分叉脊尖劈的圆角倒角半径（m）：两条脊墙中心线交点处用这段圆弧替代尖角。
+export const NOSE_RADIUS = 0.06;
+
+// 焊接整板 plan 轮廓：左外缘 / 右外缘 / 内缘；上游尖劈导流脊把中线料拨入两腿
+// 生成整板轮廓：左右外缘、内缘、底板、中心舌板和上游劈尖。
+export function slidePaths(p: Record<string, number>) {
+  const T = p.trunk;
+  const W = p.width / 2;
+  const hw = (p.legWidth ?? 0.25) / 2;
+  // 根据中心线切线计算左右法向，再偏移半个槽宽得到内外边缘。
+  const side = (sign: number) => {
+    const pts = legCenter(p, sign);
+    const n = (psi: number): P2 => [-Math.sin(psi), Math.cos(psi)];
+    const outer = pts
+      .filter((q) => q.s >= 0.1)
+      .map((q) => {
+        const nn = n(q.psi);
+        return [q.x + nn[0] * hw * sign, q.z + nn[1] * hw * sign] as P2;
+      });
+    const inner = pts
+      .filter((q) => q.s >= 0.2)
+      .map((q) => {
+        const nn = n(q.psi);
+        return [q.x - nn[0] * hw * sign, q.z - nn[1] * hw * sign] as P2;
+      });
+    return { outer, inner, end: pts[pts.length - 1] };
+  };
+  const L = side(-1);
+  const R = side(1);
+  const scoop = (sign: number, o0: P2): P2[] => {
+    const start: P2 = [T, sign * W];
+    return [start, ...quadPts(start, [start[0] + 0.1, sign * W], o0)];
+  };
+  const left: P2[] = [[0, -W], ...scoop(-1, L.outer[0]), ...L.outer.slice(1)];
+  const right: P2[] = [[0, W], ...scoop(1, R.outer[0]), ...R.outer.slice(1)];
+  // 分叉脊圆头倒角：两条脊墙中心线（aL→L.inner[0]、aR→R.inner[0]）的交点就是尖劈顶点，
+  // 顶点处用半径 NOSE_RADIUS 的圆弧替代尖角。apex 向 B 侧微偏（BIAS）保留原有偏置。
+  // 整条脊墙（左腿内缘 → 圆头 → 右腿内缘）合成一条连续路径：不再分段，就没有端盖
+  // 在交接处形成的尖刺和缺口，渲染与碰撞共用这一条。
+  const BIAS = 0.02;
+  const aL: P2 = [T + 0.12, -0.025 + BIAS];
+  const aR: P2 = [T + 0.12, 0.025 + BIAS];
+  const apex = lineCross(aL, vSub(L.inner[0], aL), aR, vSub(R.inner[0], aR));
+  const nose = filletArc(L.inner[0], apex, R.inner[0], NOSE_RADIUS, 8);
+  const ridge: P2[] = [...[...L.inner].reverse(), ...nose, ...R.inner];
+  const inner: P2[] = ridge;
+  const floor: P2[] = [...left, ...inner, ...[...right].reverse()];
+  // 中心舌板：填满导流脊下游两内缘之间的空腔；边缘嵌入腿槽底板 12mm、
+  // 上游边沿圆头外侧再伸 6mm 藏在墙下，顶面抬高 4mm（见 slideSolidGeometry），搭接处无共面缝
+  const lap = 0.012;
+  const tongueSide = (sign: number): P2[] => {
+    const pts = legCenter(p, sign).filter((q) => q.s >= 0.2);
+    const edge = pts.map((q) => {
+      const nn: P2 = [-Math.sin(q.psi), Math.cos(q.psi)];
+      const o = (hw - lap) * sign;
+      return [q.x - nn[0] * o, q.z - nn[1] * o] as P2;
+    });
+    const e = pts[pts.length - 1];
+    edge.push([e.x, e.z - (hw - lap) * sign]);
+    return edge;
+  };
+  const tL = tongueSide(-1);
+  const tR = tongueSide(1);
+  const tongue: P2[] = [
+    ...filletArc(L.inner[0], apex, R.inner[0], NOSE_RADIUS + 0.006, 8),
+    ...tR,
+    ...[...tL].reverse(),
+  ];
+  return { left, right, inner, floor, tongue, ridge };
+}
+
+// 滑道尺寸编辑项：deg=true 显示角度，其余内部按米、界面按厘米显示。
+// 界面滑杆与配置保存共用这一份范围，保证存档里的尺寸不会超出可选区间。
+export const DIM_FIELDS = [
+  { key: "trunk", label: "主槽长度", min: 0.3, max: 0.6, step: 0.01, deg: false },
+  { key: "width", label: "主槽宽度", min: 0.3, max: 0.7, step: 0.01, deg: false },
+  { key: "legLen", label: "支腿长度", min: 0.5, max: 1.2, step: 0.01, deg: false },
+  { key: "legWidth", label: "腿槽宽度", min: 0.18, max: 0.35, step: 0.01, deg: false },
+  { key: "legAngle", label: "分叉角度", min: 15, max: 60, step: 1, deg: true },
+];
+
+// 凸轮型线控制点：局部 (x, z)，x 沿滑道下游、z 横向（A 为负、B 为正）。
+// 默认按 CAD 黄色轮廓（非圆轮，含凹 flank）取样；渲染与碰撞共用同一份数据。
+export const DEFAULT_CAM_PROFILE: P2[] = [
+  [0.025, 0.056],
+  [0.052, 0.043],
+  [0.07, 0.011],
+  [0.065, -0.028],
+  [0.038, -0.065],
+  [0.001, -0.08],
+  [-0.038, -0.068],
+  [-0.061, -0.036],
+  [-0.054, -0.009],
+  [-0.041, 0.008],
+  [-0.033, 0.021],
+  [-0.016, 0.04],
+];
+
+// 凸轮厚度：沿滑道法向的挤出高度（m）。默认 50 mm，界面滑杆可随时调整。
+// 几何以安装面为中心向两侧对称挤出，改厚度只改变高度，不会挪动凸轮位置。
+export const CAM_THICKNESS_DEFAULT = 0.05;
+export const CAM_THICKNESS_MIN = 0.01;
+export const CAM_THICKNESS_MAX = 0.15;
+
+// 凸轮沿斜面的纵向位移（m）：0 为默认安装位，正值向下游（分叉方向）、负值向上游。
+export const CAM_SHIFT_DEFAULT = 0;
+export const CAM_SHIFT_MIN = -0.2;
+export const CAM_SHIFT_MAX = 0.2;
+
+// 凸轮在滑道局部纵向的安装坐标 s：渲染与碰撞都从这里取，避免两处各写一份公式。
+export function camMountS(trunk: number, shift = 0): number {
+  return trunk - 0.06 + shift;
+}
+
+// 把闭合控制点采样成曲线再挤出成薄板，供 Three.js 渲染和 Cannon Trimesh 共用。
+export function camGeometry(thickness: number, profile: P2[] = DEFAULT_CAM_PROFILE) {
+  const curve = new THREE.CatmullRomCurve3(
+    profile.map(([x, y]) => new THREE.Vector3(x, y, 0)),
+    true,
+    "catmullrom",
+    0.5,
+  );
+  const pts = curve
+    .getPoints(64)
+    .map((v) => new THREE.Vector2(v.x, v.y));
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), {
+    depth: thickness,
+    bevelEnabled: false,
+  });
+  g.rotateX(Math.PI / 2);
+  g.translate(0, thickness / 2, 0);
+  return g;
+}
+
+// 生成轴对称圆形型线，作为「凸轮设计是否偏侧」的对照预设。
+export function circularCamProfile(radius = 0.065, n = 24): P2[] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return [radius * Math.cos(a), radius * Math.sin(a)] as P2;
+  });
+}
+
+// 沿 z 轴镜像型线（左右翻转），可用来验证偏差方向是否随型线手性翻转。
+export function mirrorCamProfile(profile: P2[]): P2[] {
+  return profile.map(([x, z]) => [x, -z] as P2);
+}
+
+// 把任意型线对称化成关于 z=0 平面对称的闭合轮廓：按极角重采样，
+// 每个角度与其镜像角度的半径取平均，消除左右不对称。
+export function symmetricCamProfile(profile: P2[], n = 24): P2[] {
+  const radiusAt = (angle: number) => {
+    let best = Infinity;
+    let r = 0.065;
+    for (const [x, z] of profile) {
+      const a = Math.atan2(z, x);
+      let d = Math.abs(a - angle);
+      d = Math.min(d, 2 * Math.PI - d);
+      if (d < best) {
+        best = d;
+        r = Math.hypot(x, z);
+      }
+    }
+    return r;
+  };
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const r = (radiusAt(a) + radiusAt(-a)) / 2;
+    return [r * Math.cos(a), r * Math.sin(a)] as P2;
+  });
+}
+
+// 解析界面文本框里的控制点：每行一个点，分隔符为逗号/空白，允许 # 注释。
+// 返回点数组，或出错时返回错误说明字符串。
+export function parseCamProfile(text: string): P2[] | string {
+  const points: P2[] = [];
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].split("#")[0].trim();
+    if (!line) continue;
+    const parts = line.split(/[\s,;]+/).filter(Boolean);
+    if (parts.length !== 2) return `第 ${i + 1} 行需要两个坐标（x, z）`;
+    const x = Number(parts[0]);
+    const z = Number(parts[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) {
+      return `第 ${i + 1} 行坐标不是有效数字`;
+    }
+    if (Math.abs(x) > 0.2 || Math.abs(z) > 0.2) {
+      return `第 ${i + 1} 行坐标超出 ±0.2 m 限制`;
+    }
+    points.push([x, z]);
+  }
+  if (points.length < 3) return "至少需要 3 个控制点";
+  return points;
+}
+
+// 将二维轮廓挤出成薄板，并旋转到 XZ 平面。
+export function extrudeFlat(pts: P2[], depth: number) {
+  const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  g.rotateX(Math.PI / 2);
+  return g;
+}
+
+// 沿路径法向生成一条有厚度的挡墙，o1/o2 分别是外侧和内侧偏移。
+export function wallStrip(pts: P2[], h: number, o1: number, o2: number) {
+  const n: P2[] = pts.map((_, i) => {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l];
+  });
+  const outer = pts.map(
+    (pt, i) => new THREE.Vector2(pt[0] + n[i][0] * o1, pt[1] + n[i][1] * o1),
+  );
+  const inner = pts
+    .map((pt, i) => new THREE.Vector2(pt[0] + n[i][0] * o2, pt[1] + n[i][1] * o2))
+    .reverse();
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape([...outer, ...inner]), {
+    depth: h,
+    bevelEnabled: false,
+  });
+  g.rotateX(Math.PI / 2);
+  g.translate(0, h, 0);
+  return g;
+}
+
+// 渲染与碰撞共用同一整板几何：焊接一体，无接缝
+// 合并底板、舌板和所有挡墙为单一焊接几何，渲染和碰撞完全一致。
+export function slideSolidGeometry(p: Record<string, number>) {
+  const paths = slidePaths(p);
+  // 舌板顶面抬高 4mm、底面埋入底板厚度内：搭接区无共面，杜绝中缝漏料
+  const tongueGeo = extrudeFlat(paths.tongue, 0.03);
+  tongueGeo.translate(0, 0.004, 0);
+  const parts = [
+    extrudeFlat(paths.floor, 0.03),
+    tongueGeo,
+    wallStrip(paths.left, 0.12, -0.016, 0),
+    wallStrip(paths.right, 0.12, 0.016, 0),
+    // 整条分叉脊墙一条连续墙条：左腿内缘 → 圆头倒角 → 右腿内缘，中间没有端盖。
+    wallStrip(paths.ridge, 0.12, 0.008, -0.008),
+  ];
+  return mergeGeometries(parts, false)!;
+}
+
+// 默认布局：振动盘 -> 上料带 -> 人字滑道 -> 两条独立出料带。
+export function defaultLayout(): DeviceState[] {
+  const slide: DeviceState = {
+    id: 3,
+    type: "slide",
+    x: -1.6,
+    z: 0,
+    yaw: 0,
+    params: defaultParams("slide"),
+  };
+  const ends = legEnds(slide);
+  // 出料带中心放在腿出口前方 0.7m，保证滑道口与带入口衔接。
+  const channel = (i: number): DeviceState => {
+    const e = ends[i];
+    return {
+      id: i === 0 ? 4 : 5,
+      type: "belt",
+      x: e.x + 0.7 * Math.cos(e.yaw),
+      z: e.z - 0.7 * Math.sin(e.yaw),
+      yaw: e.yaw,
+      params: { speed: 0.4, length: 1.4, width: 0.25, baseY: e.y - BELT_TOP, obs: 1 },
+    };
+  };
+  return [
+    { id: 1, type: "bowl", x: -4.5, z: 0, yaw: 0, params: defaultParams("bowl") },
+    {
+      id: 2,
+      type: "belt",
+      x: -2.9,
+      z: 0,
+      yaw: 0,
+      params: { speed: 1.2, length: 2.6, width: 0.5, baseY: 0, feed: 1 },
+    },
+    slide,
+    channel(0),
+    channel(1),
+  ];
+}
+
+// 把世界坐标转换到设备本地坐标，并考虑设备 yaw 旋转。
+export function toLocal(d: DeviceState, wx: number, wz: number): [number, number] {
+  const c = Math.cos(d.yaw);
+  const s = Math.sin(d.yaw);
+  const dx = wx - d.x;
+  const dz = wz - d.z;
+  return [dx * c - dz * s, dx * s + dz * c];
+}
+
+// 将滑道局部坐标 (s, ly, lz) 按倾角转换到 Cannon 世界坐标。
+export function slidePoint(
+  d: DeviceState,
+  s: number,
+  ly: number,
+  lz: number,
+): CANNON.Vec3 {
+  const t = (d.params.incline * Math.PI) / 180;
+  const c = Math.cos(t);
+  const sn = Math.sin(t);
+  return new CANNON.Vec3(d.x + s * c + ly * sn, BELT_TOP - s * sn + ly * c, d.z + lz);
+}
+
+// 滑道整体绕 Z 轴倾斜，凸轮还会在此基础上绕局部 Y 轴旋转。
+export function slideQuat(d: DeviceState): CANNON.Quaternion {
+  const q = new CANNON.Quaternion();
+  q.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), (-d.params.incline * Math.PI) / 180);
+  return q;
+}
+
+// 将设备本地位置和额外局部角度转换成 Cannon 世界姿态。
+function place(
+  d: DeviceState,
+  lx: number,
+  lz: number,
+  y: number,
+  localAngle = 0,
+): { pos: CANNON.Vec3; quat: CANNON.Quaternion } {
+  const c = Math.cos(d.yaw);
+  const s = Math.sin(d.yaw);
+  const pos = new CANNON.Vec3(d.x + lx * c + lz * s, y, d.z - lx * s + lz * c);
+  const quat = new CANNON.Quaternion();
+  quat.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), d.yaw + localAngle);
+  return { pos, quat };
+}
+
+// 根据设备类型创建刚体，并返回可运动和可销毁的集合。
+export function buildDevice(
+  d: DeviceState,
+  world: CANNON.World,
+  mats: DeviceMaterials,
+  camProfile: P2[] = DEFAULT_CAM_PROFILE,
+  camThickness: number = CAM_THICKNESS_DEFAULT,
+  camShift: number = CAM_SHIFT_DEFAULT,
+): BuiltDevice {
+  const bodies: CANNON.Body[] = [];
+  const kinematics: BuiltDevice["kinematics"] = [];
+  const p = d.params;
+
+  // 静态挡板/导轨统一按设备本地坐标摆放并加入物理世界。
+  const addStatic = (
+    half: [number, number, number],
+    lx: number,
+    lz: number,
+    y: number,
+    localAngle = 0,
+  ) => {
+    const body = new CANNON.Body({ mass: 0, material: mats.rail });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(...half)));
+    const { pos, quat } = place(d, lx, lz, y, localAngle);
+    body.position.copy(pos);
+    body.quaternion.copy(quat);
+    world.addBody(body);
+    bodies.push(body);
+    return body;
+  };
+
+  // 运动学带面：质量为零，速度由 WalnutSim 每步设置，home 用于锁回原位。
+  const addKinematicBase = (halfL: number, halfW: number, y: number) => {
+    const body = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: mats.belt });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(halfL, 0.1, halfW)));
+    const { pos } = place(d, 0, 0, y);
+    body.position.copy(pos);
+    body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), d.yaw);
+    world.addBody(body);
+    bodies.push(body);
+    kinematics.push({ body, home: pos.clone() });
+    return body;
+  };
+
+  switch (d.type) {
+    case "belt": {
+      // 传送带：运动学带面 + 两侧护边；feed=1 时增加居中直槽。
+      const baseY = p.baseY ?? 0;
+      addKinematicBase(p.length / 2, p.width / 2, baseY + 0.1);
+      addStatic([p.length / 2, 0.06, 0.04], 0, p.width / 2 + 0.04, baseY + 0.26);
+      addStatic([p.length / 2, 0.06, 0.04], 0, -p.width / 2 - 0.04, baseY + 0.26);
+      if (p.feed) {
+        // 居中直槽：入口喇叭导正后单列居中笔直送入分料机构
+        addStatic([p.length / 2, 0.05, 0.015], 0, 0.09, baseY + 0.25);
+        addStatic([p.length / 2, 0.05, 0.015], 0, -0.09, baseY + 0.25);
+        addStatic([0.25, 0.05, 0.015], -p.length / 2 + 0.25, 0.16, baseY + 0.25, 0.18);
+        addStatic([0.25, 0.05, 0.015], -p.length / 2 + 0.25, -0.16, baseY + 0.25, -0.18);
+      }
+      break;
+    }
+    case "bowl": {
+      // 振动盘：倾斜运动学盘底 + 七段环形挡墙，实际振幅由仿真每步设置。
+      const floor = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: mats.rail });
+      floor.addShape(new CANNON.Box(new CANNON.Vec3(0.25, 0.02, 0.25)));
+      floor.position.set(d.x, 0.45, d.z);
+      floor.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 0, 1), -0.3);
+      world.addBody(floor);
+      bodies.push(floor);
+      kinematics.push({ body: floor, home: floor.position.clone() });
+      for (let i = 1; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const wall = new CANNON.Body({ mass: 0, material: mats.rail });
+        wall.addShape(new CANNON.Box(new CANNON.Vec3(0.105, 0.08, 0.012)));
+        wall.position.set(d.x + 0.27 * Math.cos(a), 0.53, d.z - 0.27 * Math.sin(a));
+        wall.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), a + Math.PI / 2);
+        world.addBody(wall);
+        bodies.push(wall);
+      }
+      break;
+    }
+    case "slide": {
+      // 滑道：先建整板碰撞体，再按模式添加固定挡板或旋转凸轮。
+      const q = slideQuat(d);
+      const T = p.trunk;
+      // 整板 Trimesh：与渲染同一几何，焊接一体无接缝；核桃仁为球复合体，球-网格碰撞可靠
+      const geo = slideSolidGeometry(p);
+      geo.rotateZ((-p.incline * Math.PI) / 180);
+      geo.translate(d.x, BELT_TOP, d.z);
+      // Three.js 几何转成 Cannon Trimesh 需要展开顶点和索引数组。
+      const pa = geo.attributes.position as THREE.BufferAttribute;
+      const verts = Array.from(pa.array as Float32Array);
+      const idx: number[] = [];
+      if (geo.index) {
+        for (let i = 0; i < geo.index.count; i++) idx.push(geo.index.getX(i));
+      } else {
+        for (let i = 0; i < pa.count; i++) idx.push(i);
+      }
+      const solid = new CANNON.Body({ mass: 0, material: mats.rail });
+      solid.addShape(new CANNON.Trimesh(verts, idx));
+      world.addBody(solid);
+      bodies.push(solid);
+      geo.dispose();
+      if (p.mode === MODE_PADDLE) {
+        // 固定挡板模式：小球支点 + 短盒挡片，可手动旋转角度。
+        const blade = new CANNON.Body({ mass: 0, material: mats.rail });
+        blade.addShape(new CANNON.Sphere(0.02), new CANNON.Vec3(0, 0, 0));
+        blade.addShape(
+          new CANNON.Box(new CANNON.Vec3(0.08, 0.006, 0.02)),
+          new CANNON.Vec3(0.08, 0, 0),
+        );
+        const ya = new CANNON.Quaternion();
+        ya.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), (p.angle * Math.PI) / 180);
+        blade.position.copy(slidePoint(d, CAM_S, 0.045, 0));
+        blade.quaternion.copy(q.mult(ya));
+        world.addBody(blade);
+        bodies.push(blade);
+      } else {
+        // 凸轮模式：当前型线与厚度作为运动学 Trimesh，由 WalnutSim 设置摆动相位/角速度。
+        // 曲线与厚度都可由界面编辑，渲染与碰撞共用同一份参数。
+        const g = camGeometry(camThickness, camProfile);
+        const pa = g.attributes.position as THREE.BufferAttribute;
+        const verts = Array.from(pa.array as Float32Array);
+        const idx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < pa.count; i++) idx.push(i);
+        }
+        const cam = new CANNON.Body({
+          mass: 0,
+          type: CANNON.Body.KINEMATIC,
+          material: mats.rail,
+        });
+        cam.addShape(new CANNON.Trimesh(verts, idx));
+        cam.position.copy(slidePoint(d, camMountS(T, camShift), 0.03, 0));
+        cam.quaternion.copy(q);
+        world.addBody(cam);
+        bodies.push(cam);
+        kinematics.push({ body: cam, home: cam.position.clone() });
+        g.dispose();
+      }
+      break;
+    }
+  }
+  return { bodies, kinematics };
+}

@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 打包产物（npm run build 可重新生成）
+dist/
+
+# 无头实验的中间产物：可重新打包的 CJS、临时的源码副本、三角形导出
+headless/*.cjs
+headless/walnut*/
+headless/tris.json
+
+# 杂项
+*.log
+.DS_Store

@@ -1,0 +1,25 @@
+// TypeScript 配置：ES2020 + DOM + React 自动 JSX 运行时。
+{
+  "compilerOptions": {
+    // 输出语法目标；Vite 构建时还会按浏览器目标进一步处理。
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    // 严格模式帮助提前发现空值、隐式 any 和未使用变量。
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["vite/client"]
+  },
+  // 同时检查 src 下的业务代码和 Vite 配置文件。
+  "include": ["src", "vite.config.ts"]
+}
