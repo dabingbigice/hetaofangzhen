@@ -5,10 +5,10 @@ import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-// 读取全部样本（原始 exp-* 与验证 v*）
+// 读取全部样本（Phase1/2 的 exp-*、验证 v*，Phase3 的 p3-*、验证 p3v*）
 const samples = [];
 for (const f of readdirSync(HERE)) {
-  if (!/^(exp-\d+|v[0-9a-z]+)\.json$/.test(f)) continue;
+  if (!/^(exp-\d+|v[0-9a-z]+|p3-\d+|p3v[0-9a-z]+)\.json$/.test(f)) continue;
   try {
     const r = JSON.parse(readFileSync(join(HERE, f), "utf8"));
     if (typeof r.failRate !== "number") continue;
@@ -23,7 +23,12 @@ samples.sort((a, b) => {
 });
 
 const P2_START = 40;
-const stage = (r) => (r.file.startsWith("exp-") ? (r.idx >= P2_START ? "Phase2组合" : "Phase1单因素") : "重复验证");
+const stage = (r) => {
+  if (r.file.startsWith("p3-")) return "Phase3单因素";
+  if (r.file.startsWith("p3v")) return "Phase3重复验证";
+  if (r.file.startsWith("exp-")) return r.idx >= P2_START ? "Phase2组合" : "Phase1单因素";
+  return "重复验证";
+};
 const eff = (r) => Math.round(r.throughput * (1 - r.failRate / 100));
 
 // ===== 明细 CSV =====
@@ -143,6 +148,8 @@ md += `| \`experiment-data.csv\` | **明细表**：每次仿真一行，含全�
 md += `| \`experiment-summary.csv\` | **汇总表**：按方案聚合，含平均/最低/最高失败率与平均吞吐、有效产出，已按平均失败率排序 |\n`;
 md += `| \`exp-0.json\` ~ \`exp-49.json\` | 原始结果（每个方案一次，Phase 1 = 0~39，Phase 2 = 40~49） |\n`;
 md += `| \`v*.json\` | 重复验证样本（对排名靠前方案追加的 2~3 次重复） |\n`;
+md += `| \`p3-0.json\` ~ \`p3-45.json\` | Phase 3 固定圆柱全量搜索原始结果 |\n`;
+md += `| \`p3v*.json\` | Phase 3 重复验证样本 |\n`;
 md += `| \`FULL_EXPERIMENT_REPORT.md\` | 实验报告（结论、排名、关键发现） |\n`;
 md += `| \`exp-configs.mjs\` | 50 个方案的参数定义（可复现实验） |\n`;
 md += `| \`exp-one.mjs\` / \`exp-schedule.mjs\` | 单组运行器 / 并行调度器 |\n\n`;
@@ -194,8 +201,9 @@ md += `| jamCount | 堵塞判定次数 | 次 |\n\n`;
 md += `## 四、实验设计\n\n`;
 md += `1. **Phase 1（exp-0 ~ exp-39，单因素扫描）**：以全默认参数为基线，每次只改一个参数（3~4 个水平），定位每个参数对失败率的影响方向。\n`;
 md += `2. **Phase 2（exp-40 ~ exp-49，组合验证）**：把 Phase 1 中表现最好的单参数叠加组合，分四条路线：A=固定圆柱+几何、B=凸轮+几何、C=保产量、D=极致降失败。\n`;
-md += `3. **重复验证（v*.json）**：对失败率排名前 5 的方案追加 1~2 次重复，共 2~3 次取平均，消除单次随机波动。\n`;
-md += `4. **并行方式**：6 进程并行，每进程跑一组 600s 仿真。\n\n`;
+md += `3. **Phase 3（p3-0 ~ p3-45，固定圆柱全量搜索）**：基线改为 Phase 2 最优的 P2-A2，逐个参数深挖此前未探索的取值（圆柱直径/位移、主槽宽长、腿槽宽、内外护栏、振动、倾角、支腿、分叉角、带速、配比），并追加 2 组单参数叠加组合。\n`;
+md += `4. **重复验证（v*.json / p3v*.json）**：对失败率排名靠前的方案追加 1~2 次重复，共 2~3 次取平均，消除单次随机波动。\n`;
+md += `5. **并行方式**：6 进程并行，每进程跑一组 600s 仿真。\n\n`;
 
 md += `## 五、主要结论摘要\n\n`;
 md += `- **基线**（全默认）：失败率 **${base.rate.toFixed(1)}%**，吞吐 ${base.tp} 个/min，有效产出 ${base.eff} 个/min。\n`;
@@ -204,6 +212,7 @@ if (bestRep) {
   md += `- **多次验证最可靠的低失败率方案**：${bestRep.label} → **${bestRep.rate.toFixed(1)}%**（${bestRep.n} 次）。\n`;
 }
 md += `- **推荐方案（质量产量兼顾）**：P2-A2（固定圆柱Φ14 + 长0.3 + 宽0.3 + 腿0.2 + 外侧护栏+5cm）→ 平均 ${replicated.find((s) => s.label.startsWith("P2-A2"))?.rate.toFixed(1) ?? "-"}%，吞吐 ${replicated.find((s) => s.label.startsWith("P2-A2"))?.tp ?? "-"} 个/min。\n`;
+md += `- **Phase 3 全局最优**：在 P2-A2 基础上把**出料带速 0.4→0.8 m/s**，失败率降至 **1.1%**（3 次平均），吞吐 83 个/min，为全部三阶段最优。详见 \`实验报告-固定圆柱优化.md\`。\n`;
 md += `- 详细结论见 \`FULL_EXPERIMENT_REPORT.md\`。\n\n`;
 
 md += `## 六、如何使用与复现\n\n`;
