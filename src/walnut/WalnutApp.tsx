@@ -1,5 +1,5 @@
 // 核桃上料页面：组合三维场景、设备参数、配比和双通道统计。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   TIGHT_THRESHOLD_MAX,
   TIGHT_THRESHOLD_MIN,
@@ -122,6 +122,40 @@ function QueueChart({ stats }: { stats: WalnutStats }) {
   );
 }
 
+// 可拖动浮层：按住标题条移动面板，位置限制在视口内，窗口缩放时自动钳回。
+function useDrag(initial: { x: number; y: number }, width: number) {
+  const [pos, setPos] = useState(initial);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+
+  useEffect(() => {
+    const clamp = () =>
+      setPos((p) => ({
+        x: Math.min(Math.max(4, p.x), Math.max(4, window.innerWidth - width - 8)),
+        y: Math.min(Math.max(4, p.y), Math.max(4, window.innerHeight - 48)),
+      }));
+    window.addEventListener("resize", clamp);
+    return () => window.removeEventListener("resize", clamp);
+  }, [width]);
+
+  const handlers = {
+    onPointerDown: (e: ReactPointerEvent) => {
+      drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: ReactPointerEvent) => {
+      if (!drag.current) return;
+      setPos({
+        x: Math.max(4, Math.min(window.innerWidth - width - 8, e.clientX - drag.current.dx)),
+        y: Math.max(4, Math.min(window.innerHeight - 48, e.clientY - drag.current.dy)),
+      });
+    },
+    onPointerUp: () => {
+      drag.current = null;
+    },
+  };
+  return { pos, handlers };
+}
+
 export function WalnutApp() {
   // 页面只创建一个仿真对象，三维场景和所有控件共享同一物理世界。
   const [sim] = useState(() => new WalnutSim());
@@ -156,6 +190,14 @@ export function WalnutApp() {
   const [cfgSaved, setCfgSaved] = useState(() => sim.hasSavedConfig());
   const [cfgMsg, setCfgMsg] = useState(() => (sim.hasSavedConfig() ? "已载入上次保存的配置" : ""));
   const [cfgErr, setCfgErr] = useState(false);
+  // 两个浮层的折叠状态与拖动位置：默认左贴边、右贴边，可自由拖动。
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const leftDrag = useDrag({ x: 12, y: 12 }, 372);
+  const rightDrag = useDrag(
+    { x: typeof window !== "undefined" ? Math.max(12, window.innerWidth - 448) : 12, y: 12 },
+    436,
+  );
 
   // 统一从仿真读取最新快照，供所有参数控件和统计面板刷新。
   const refresh = () => setStats(sim.snapshot());
@@ -235,11 +277,21 @@ export function WalnutApp() {
 
   return (
     <div className="app">
-      {/* 左侧：全部参数控制，两列网格排布，尽量一屏放下。 */}
-      <aside className="panel panel-left">
-        <div className="brand">
-          <h1>核桃双通道分料仿真</h1>
-          <p>振动盘单粒上料 · 人字形重力滑道 · 双通道独立出料</p>
+      {/* 左侧：参数控制浮层，按住顶部标题条可拖动，可折叠。 */}
+      <aside
+        className={`panel panel-left${leftCollapsed ? " collapsed" : ""}`}
+        style={{ left: leftDrag.pos.x, top: leftDrag.pos.y }}
+      >
+        <div className="panel-handle" {...leftDrag.handlers}>
+          <span className="handle-title">核桃双通道分料仿真</span>
+          <button
+            className="collapse"
+            onClick={() => setLeftCollapsed((v) => !v)}
+            title={leftCollapsed ? "展开" : "收起"}
+          >
+            {leftCollapsed ? "+" : "−"}
+          </button>
+          <span className="grip">⠿</span>
         </div>
 
         <div className="card">
@@ -717,11 +769,22 @@ export function WalnutApp() {
         </div>
       </div>
 
-      {/* 右侧：数据分析，关键指标大卡 + 出料统计 + 明细 + 曲线。 */}
-      <aside className="panel panel-right">
-        <div className="stats-head">
-          <span>数据分析</span>
+      {/* 右侧：数据分析浮层，按住顶部标题条可拖动，可折叠。 */}
+      <aside
+        className={`panel panel-right${rightCollapsed ? " collapsed" : ""}`}
+        style={{ left: rightDrag.pos.x, top: rightDrag.pos.y }}
+      >
+        <div className="panel-handle" {...rightDrag.handlers}>
+          <span className="handle-title">数据分析</span>
           <span className={`badge ${status.cls}`}>{status.label}</span>
+          <button
+            className="collapse"
+            onClick={() => setRightCollapsed((v) => !v)}
+            title={rightCollapsed ? "展开" : "收起"}
+          >
+            {rightCollapsed ? "+" : "−"}
+          </button>
+          <span className="grip">⠿</span>
         </div>
 
         <div className="kpi-row">
