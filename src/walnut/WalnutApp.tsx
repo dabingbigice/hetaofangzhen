@@ -235,20 +235,14 @@ export function WalnutApp() {
 
   return (
     <div className="app">
-      <WalnutScene sim={sim} />
-      <header className="panel header">
-        <h1>核桃双通道分料仿真</h1>
-        <p>振动盘单粒上料 · 50cm 上料带 · 人字形重力滑道+摆动凸轮分料 · 双 25cm 独立出料带</p>
-      </header>
-
-      <aside className="panel stats">
-        <div className="stats-head">
-          <span>分料分析</span>
-          <span className={`badge ${status.cls}`}>{status.label}</span>
+      {/* 左侧：全部参数控制，两列网格排布，尽量一屏放下。 */}
+      <aside className="panel panel-left">
+        <div className="brand">
+          <h1>核桃双通道分料仿真</h1>
+          <p>振动盘单粒上料 · 人字形重力滑道 · 双通道独立出料</p>
         </div>
 
-        <DischargeStats stats={stats} />
-
+        <div className="card">
         <div className="device-editor">
           {/* 分料机构切换：凸轮往复摆动，固定圆柱模式可调直径和安装位。 */}
           <div className="mode-row">
@@ -356,11 +350,10 @@ export function WalnutApp() {
                   }}
                 />
               </label>
-              {/* 凸轮型线编辑：同一份控制点同时驱动渲染网格与 Cannon 碰撞体。 */}
+              {/* 凸轮型线编辑：折叠收起，避免撑高左栏；同一份控制点同时驱动渲染与碰撞体。 */}
+              <details className="cam-fold">
+                <summary>凸轮型线（高级，当前 {sim.camProfile.length} 点）</summary>
               <div className="cam-editor">
-                <span className="slider-label">
-                  凸轮型线（每行 x, z，单位 m；当前 {sim.camProfile.length} 点）
-                </span>
                 <textarea
                   className="cam-text"
                   rows={6}
@@ -404,6 +397,7 @@ export function WalnutApp() {
                 </div>
                 <div className={`cam-msg${camErr ? " err" : ""}`}>{camMsg}</div>
               </div>
+              </details>
             </>
           ) : (
             <>
@@ -453,8 +447,8 @@ export function WalnutApp() {
             </>
           )}
           {/* 滑道尺寸变化会重建整板几何，并重新对齐两条出料带。 */}
-          <div className="mode-row">
-            <span className="slider-label">滑道手动编辑</span>
+          <div className="group-sep">
+            <span className="slider-label">滑道几何</span>
           </div>
           {DIM_FIELDS.map((f) => (
             <label className="slider" key={f.key}>
@@ -477,6 +471,10 @@ export function WalnutApp() {
               />
             </label>
           ))}
+          {/* 传动与上料：上料强度、滑道姿态、带速。 */}
+          <div className="group-sep">
+            <span className="slider-label">传动与上料</span>
+          </div>
           {/* 振动幅度影响盘底上下速度和实际出料间隔；大幅度时上料间隔会饱和。 */}
           <label className="slider">
             <span className="slider-label">
@@ -553,6 +551,10 @@ export function WalnutApp() {
               }}
             />
           </label>
+          {/* 出料带护栏与失败判定。 */}
+          <div className="group-sep">
+            <span className="slider-label">出料带护栏与判定</span>
+          </div>
           {/* 出料带四条护栏分内外两组对称调：内侧=两条带之间，外侧=远离另一条带。 */}
           <label className="slider">
             <span className="slider-label">
@@ -619,6 +621,10 @@ export function WalnutApp() {
               }}
             />
           </label>
+          {/* 物料配比。 */}
+          <div className="group-sep">
+            <span className="slider-label">物料配比</span>
+          </div>
           {/* 三类核桃的配比直接传给仿真，生成时按权重随机选择。 */}
           {WALNUT_KINDS.map((k) => (
             <label className="slider" key={k}>
@@ -642,6 +648,107 @@ export function WalnutApp() {
             </label>
           ))}
         </div>
+        </div>
+
+        {/* 底部操作条：暂停 / 重置 / 配置存档。 */}
+        <div className="controls">
+          <button
+            className="btn primary"
+            onClick={() => {
+              sim.running = !sim.running;
+              refresh();
+            }}
+          >
+            {stats.running ? "暂停" : "继续"}
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              sim.reset();
+              refresh();
+            }}
+          >
+            重置仿真
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              sim.resetLayout();
+              syncAll();
+              setCamMsg("");
+              setCamErr(false);
+              refresh();
+            }}
+          >
+            重置布局
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              const err = sim.saveConfig();
+              setCfgErr(err !== null);
+              setCfgSaved(sim.hasSavedConfig());
+              setCfgMsg(err ?? "已保存当前配置，下次打开自动还原");
+            }}
+          >
+            保存配置
+          </button>
+          <button
+            className="btn"
+            disabled={!cfgSaved}
+            onClick={() => {
+              sim.clearSavedConfig();
+              setCfgSaved(false);
+              setCfgErr(false);
+              setCfgMsg("已清除保存的配置，下次打开恢复默认（当前运行不受影响）");
+            }}
+          >
+            清除保存
+          </button>
+          {cfgMsg && <span className={`cfg-msg${cfgErr ? " err" : ""}`}>{cfgMsg}</span>}
+        </div>
+      </aside>
+
+      {/* 中间：三维舞台，画布铺满独立圆角卡片。 */}
+      <div className="stage">
+        <WalnutScene sim={sim} />
+        <div className="stage-hud">
+          <span className={`badge ${status.cls}`}>{status.label}</span>
+        </div>
+      </div>
+
+      {/* 右侧：数据分析，关键指标大卡 + 出料统计 + 明细 + 曲线。 */}
+      <aside className="panel panel-right">
+        <div className="stats-head">
+          <span>数据分析</span>
+          <span className={`badge ${status.cls}`}>{status.label}</span>
+        </div>
+
+        <div className="kpi-row">
+          <div className="kpi warn">
+            <div className="kpi-value">
+              {stats.tightFailRate.toFixed(1)}
+              <span>%</span>
+            </div>
+            <div className="kpi-label">出料失败率</div>
+          </div>
+          <div className="kpi good">
+            <div className="kpi-value">
+              {Math.round(stats.throughputPerMin * (1 - stats.tightFailRate / 100))}
+              <span>/min</span>
+            </div>
+            <div className="kpi-label">有效产出</div>
+          </div>
+          <div className="kpi info">
+            <div className="kpi-value">
+              {stats.splitA}
+              <span>%</span>
+            </div>
+            <div className="kpi-label">A 通道占比</div>
+          </div>
+        </div>
+
+        <DischargeStats stats={stats} />
 
         <div className="stats-grid">
           {items.map(([label, value]) => (
@@ -653,65 +760,6 @@ export function WalnutApp() {
         </div>
         <QueueChart stats={stats} />
       </aside>
-
-      <div className="panel controls">
-        {/* 暂停只停止 step；重置清空核桃和统计；重置布局还会恢复设备尺寸。 */}
-        <button
-          className="btn primary"
-          onClick={() => {
-            sim.running = !sim.running;
-            refresh();
-          }}
-        >
-          {stats.running ? "暂停" : "继续"}
-        </button>
-        <button
-          className="btn"
-          onClick={() => {
-            sim.reset();
-            refresh();
-          }}
-        >
-          重置仿真
-        </button>
-        <button
-          className="btn"
-          onClick={() => {
-            sim.resetLayout();
-            syncAll();
-            setCamMsg("");
-            setCamErr(false);
-            refresh();
-          }}
-        >
-          重置布局
-        </button>
-        {/* 保存配置只写入浏览器本地存储，下次打开自动还原；清除后恢复默认启动。 */}
-        <button
-          className="btn"
-          onClick={() => {
-            const err = sim.saveConfig();
-            setCfgErr(err !== null);
-            setCfgSaved(sim.hasSavedConfig());
-            setCfgMsg(err ?? "已保存当前配置，下次打开自动还原");
-          }}
-        >
-          保存配置
-        </button>
-        <button
-          className="btn"
-          disabled={!cfgSaved}
-          onClick={() => {
-            sim.clearSavedConfig();
-            setCfgSaved(false);
-            setCfgErr(false);
-            setCfgMsg("已清除保存的配置，下次打开恢复默认（当前运行不受影响）");
-          }}
-        >
-          清除保存
-        </button>
-        {cfgMsg && <span className={`cfg-msg${cfgErr ? " err" : ""}`}>{cfgMsg}</span>}
-      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-/* 全局样式：统一盒模型、页面尺寸、字体和仿真画布布局。 */
+/* 全局样式：深色三栏布局（左参数 / 中三维舞台 / 右数据分析），一屏铺满、尽量不滚动。 */
 * {
   box-sizing: border-box;
 }
@@ -13,138 +13,503 @@ body,
 body {
   font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
   overflow: hidden;
-  background: #dfe3e6;
+  background: #0e1116;
+  color: #e6ecf2;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* 页面与三维画布：画布绝对铺满，业务面板浮在上层。 */
+/* 三栏布局：左参数栏固定宽，中舞台自适应，右数据栏固定宽。 */
 .app {
-  position: relative;
-  height: 100%;
+  display: grid;
+  grid-template-columns: 396px minmax(0, 1fr) 452px;
+  gap: 10px;
+  height: 100vh;
+  padding: 10px;
+  background: radial-gradient(1200px 600px at 50% -10%, #18212c 0%, #0e1116 55%);
 }
 
-.app > canvas {
+/* 中间三维舞台：独立圆角卡片，画布绝对铺满其中。 */
+.stage {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #dfe3e6;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.stage > canvas {
   position: absolute;
   inset: 0;
 }
 
-/* 浮层面板：半透明深色背景加模糊，保证覆盖在三维场景上仍可读。 */
-.panel {
+/* 舞台左上角的状态徽章浮层。 */
+.stage-hud {
   position: absolute;
-  background: rgba(18, 22, 26, 0.78);
-  backdrop-filter: blur(8px);
-  color: #e8eef2;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
 }
 
-/* 左上角标题区。 */
-.header {
-  top: 16px;
-  left: 16px;
-  padding: 10px 16px;
+/* 通用面板：玻璃质感卡片。 */
+.panel {
+  background: rgba(20, 26, 33, 0.92);
+  backdrop-filter: blur(10px);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+  color: #e6ecf2;
 }
 
-.header h1 {
+/* 左右两栏：内部纵向排列，内容超高时才出现细滚动条（正常一屏不滚动）。 */
+.panel-left,
+.panel-right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 14px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.panel-left::-webkit-scrollbar,
+.panel-right::-webkit-scrollbar {
+  width: 6px;
+}
+
+.panel-left::-webkit-scrollbar-thumb,
+.panel-right::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+}
+
+/* 品牌标题区。 */
+.brand h1 {
   margin: 0;
   font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
-.header p {
+.brand p {
   margin: 4px 0 0;
-  font-size: 12px;
-  color: #9fb0bc;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #7f8d9b;
 }
 
-/* 右侧统计面板：固定宽度并在内容过高时内部滚动。 */
-.stats {
-  top: 16px;
-  right: 16px;
-  width: 280px;
-  padding: 12px 16px 14px;
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
+/* 分组卡片：每组参数一个卡片，标题小号大写。 */
+.card {
+  margin-top: 10px;
+  padding: 11px 12px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
+.card-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #8b98a5;
+  margin-bottom: 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* 参数网格：两列紧凑排布，避免纵向滚动。 */
+.param-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 12px;
+}
+
+.param-grid .wide {
+  grid-column: 1 / -1;
+}
+
+/* 参数区：两列网格排布，分组标题/型线编辑器横跨整行，尽量一屏放下。 */
+.device-editor {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 12px;
+}
+
+.device-editor .mode-row,
+.device-editor .cam-fold,
+.device-editor .group-sep,
+.device-editor .hint {
+  grid-column: 1 / -1;
+}
+
+/* 分组标题：细分隔线 + 小号灰字，替代卡片之间的空隙。 */
+.group-sep {
+  margin-top: 3px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.group-sep .slider-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #6f7d8b;
+}
+
+/* 滑杆：标签在上、细轨道在下。 */
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.slider-label {
+  font-size: 10.5px;
+  color: #8794a1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slider-label b {
+  color: #eaf1f7;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.slider input[type="range"] {
+  width: 100%;
+  height: 3px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  outline: none;
+}
+
+.slider input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #4ade80;
+  border: 2px solid #10151b;
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.4);
+  cursor: pointer;
+}
+
+.slider input[type="range"]::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #4ade80;
+  border: 2px solid #10151b;
+  cursor: pointer;
+}
+
+/* 模式切换行。 */
+.mode-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+
+.mode-row .slider-label {
+  margin-right: 2px;
+}
+
+/* 按钮：紧凑胶囊风格。 */
+.btn {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #dfe7ee;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.btn.primary {
+  background: #2ea44f;
+  border-color: #2ea44f;
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(46, 164, 79, 0.3);
+}
+
+.btn.danger {
+  background: rgba(163, 58, 58, 0.5);
+  border-color: rgba(163, 58, 58, 0.6);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.mode-row .btn {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+/* 底部操作条：固定在左栏底部。 */
+.controls {
+  margin-top: auto;
+  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+/* 状态徽章。 */
+.badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.badge.ok {
+  background: rgba(46, 164, 79, 0.2);
+  color: #6fdc8c;
+  box-shadow: inset 0 0 0 1px rgba(111, 220, 140, 0.25);
+}
+
+.badge.blocked {
+  background: rgba(226, 163, 60, 0.2);
+  color: #ffc46b;
+  box-shadow: inset 0 0 0 1px rgba(255, 196, 107, 0.25);
+}
+
+.badge.idle {
+  background: rgba(160, 170, 180, 0.16);
+  color: #c3ccd4;
+  box-shadow: inset 0 0 0 1px rgba(195, 204, 212, 0.2);
+}
+
+/* 右栏标题栏。 */
 .stats-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
   font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 10px;
+  font-weight: 700;
+  margin-bottom: 11px;
 }
 
-/* 状态徽章：不同运行状态使用不同颜色。 */
-.badge {
+/* 三个大指标：失败率、有效产出、A 占比。 */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.kpi {
+  padding: 10px 10px 9px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.kpi-value {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.kpi-value span {
   font-size: 11px;
   font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 999px;
+  color: #8794a1;
+  margin-left: 2px;
 }
 
-.badge.ok {
-  background: rgba(46, 164, 79, 0.25);
+.kpi-label {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: #8794a1;
+}
+
+.kpi.warn .kpi-value {
+  color: #fbbf24;
+}
+
+.kpi.good .kpi-value {
   color: #6fdc8c;
 }
 
-.badge.blocked {
-  background: rgba(226, 163, 60, 0.25);
-  color: #ffc46b;
+.kpi.info .kpi-value {
+  color: #60a5fa;
 }
 
-.badge.idle {
-  background: rgba(160, 170, 180, 0.25);
-  color: #c3ccd4;
+/* 出料统计卡片。 */
+.discharge {
+  padding-bottom: 11px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* 指标网格：两列展示统计值，数字使用等宽数字避免跳动。 */
-.stats-grid {
+.discharge-head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #8b98a5;
+  margin-bottom: 8px;
+}
+
+.discharge-cols {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
+  gap: 9px;
 }
 
-.stat-value {
-  font-size: 16px;
-  font-weight: 700;
+.discharge-card {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 10px 11px;
+}
+
+.discharge-lane {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: #8794a1;
+}
+
+.discharge-lane i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.discharge-value {
+  font-size: 24px;
+  font-weight: 800;
+  margin: 3px 0 5px;
   font-variant-numeric: tabular-nums;
 }
 
-.stat-label {
-  font-size: 11px;
-  color: #9fb0bc;
-  margin-top: 1px;
+.discharge-value span {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #8794a1;
 }
 
-/* 队列曲线及图例。 */
+.discharge-kind {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #8794a1;
+  line-height: 1.75;
+  white-space: nowrap;
+}
+
+.discharge-kind b {
+  color: #e6ecf2;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.discharge-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 9px;
+}
+
+.discharge-total {
+  font-size: 10.5px;
+  color: #8794a1;
+  margin-top: 6px;
+}
+
+/* 详细指标：三列紧凑网格。 */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.stat {
+  min-width: 0;
+}
+
+.stat-value {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat-label {
+  font-size: 10px;
+  color: #7f8d9b;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 队列曲线。 */
 .chart {
-  margin-top: 12px;
+  margin-top: 11px;
 }
 
 .chart svg {
   display: block;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .chart-empty {
-  margin-top: 12px;
-  height: 76px;
+  margin-top: 11px;
+  height: 80px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  color: #9fb0bc;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
+  font-size: 11px;
+  color: #7f8d9b;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .chart-legend {
   display: flex;
   gap: 12px;
-  margin-top: 6px;
-  font-size: 11px;
-  color: #9fb0bc;
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: #8794a1;
 }
 
 .chart-legend i {
@@ -159,263 +524,57 @@ body {
   margin-left: auto;
 }
 
-/* 底部控制条：水平排列并在窄屏时自动换行。 */
-.controls {
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  padding: 10px 18px;
-  max-width: calc(100vw - 32px);
+/* 折叠式凸轮型线编辑器：默认收起，避免撑高左栏。 */
+.cam-fold {
+  margin-top: 9px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  padding-top: 8px;
 }
 
-/* 通用按钮及主要/危险操作变体。 */
-.btn {
-  border: none;
-  border-radius: 8px;
-  padding: 8px 16px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #e8eef2;
-  background: #3a4148;
+.cam-fold summary {
   cursor: pointer;
+  font-size: 10.5px;
+  color: #8794a1;
+  list-style: none;
+  user-select: none;
 }
 
-.btn.primary {
-  background: #2ea44f;
-  color: #fff;
+.cam-fold summary::-webkit-details-marker {
+  display: none;
 }
 
-.btn:hover {
-  filter: brightness(1.15);
+.cam-fold summary::before {
+  content: "▸ ";
+  color: #4ade80;
 }
 
-/* 滑杆控件：标签在上、输入条在下。 */
-.slider {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.cam-fold[open] summary::before {
+  content: "▾ ";
 }
 
-.slider-label {
-  font-size: 11px;
-  color: #9fb0bc;
-  white-space: nowrap;
-}
-
-.slider-label b {
-  color: #e8eef2;
-  font-variant-numeric: tabular-nums;
-}
-
-.slider input {
-  width: 110px;
-  accent-color: #2ea44f;
-}
-
-/* 设备编辑工具条。 */
-.toolbar {
-  left: 16px;
-  top: 86px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-}
-
-.toolbar .btn {
-  padding: 6px 12px;
-  font-size: 12px;
-  text-align: left;
-}
-
-.btn.danger {
-  background: #a33a3a;
-  margin-top: 4px;
-}
-
-/* 设备参数编辑区。 */
-.device-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* 双通道出料统计卡片与占比条。 */
-.discharge {
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.discharge-head {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-
-.discharge-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.discharge-card {
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-.discharge-lane {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: #9fb0bc;
-}
-
-.discharge-lane i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.discharge-value {
-  font-size: 22px;
-  font-weight: 700;
-  margin: 2px 0 4px;
-}
-
-.discharge-value span {
-  font-size: 11px;
-  font-weight: 400;
-  color: #9fb0bc;
-}
-
-.discharge-kind {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  font-size: 11px;
-  color: #9fb0bc;
-  line-height: 1.7;
-  white-space: nowrap;
-}
-
-.discharge-kind b {
-  color: #e6ebef;
-  font-weight: 600;
-}
-
-.discharge-bar {
-  display: flex;
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
-  margin-top: 8px;
-}
-
-.discharge-total {
-  font-size: 11px;
-  color: #9fb0bc;
-  margin-top: 5px;
-}
-
-/* 编辑器标题、模式切换行和提示文字。 */
-.editor-title {
-  font-size: 13px;
-  font-weight: 600;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.editor-title .pos {
-  font-weight: 400;
-  font-size: 11px;
-  color: #9fb0bc;
-  font-variant-numeric: tabular-nums;
-}
-
-.device-editor .slider input {
-  width: 100%;
-}
-
-.mode-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mode-row .btn {
-  padding: 3px 8px;
-  font-size: 11px;
-}
-
-.hint {
-  font-size: 12px;
-  color: #9fb0bc;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* 窄屏适配：隐藏副标题、缩小统计面板并让曲线自适应宽度。 */
-@media (max-width: 760px) {
-  .header p {
-    display: none;
-  }
-
-  .header {
-    max-width: 44vw;
-  }
-
-  .stats {
-    width: 240px;
-    right: 8px;
-    padding: 10px 12px;
-  }
-
-  .stat-value {
-    font-size: 14px;
-  }
-
-  .chart svg {
-    width: 100%;
-  }
-}
-
-/* 凸轮型线编辑区：深色面板内的等宽文本框与操作按钮。 */
 .cam-editor {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin: 2px 0 4px;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .cam-text {
   width: 100%;
   box-sizing: border-box;
   resize: vertical;
-  min-height: 92px;
+  min-height: 76px;
   padding: 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.28);
-  color: #e8eef2;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #e6ecf2;
   font: 11px/1.45 ui-monospace, Consolas, "Courier New", monospace;
 }
 
 .cam-text:focus {
   outline: none;
-  border-color: #2ea44f;
+  border-color: #4ade80;
 }
 
 .cam-btns {
@@ -426,12 +585,12 @@ body {
 
 .cam-btns .btn {
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .cam-msg {
-  min-height: 14px;
-  font-size: 11px;
+  min-height: 13px;
+  font-size: 10.5px;
   color: #7fd3a0;
 }
 
@@ -439,18 +598,41 @@ body {
   color: #ff9b8f;
 }
 
-/* 配置存档提示与禁用态按钮。 */
+/* 配置提示。 */
 .cfg-msg {
-  font-size: 12px;
+  font-size: 10.5px;
   color: #7fd3a0;
+  line-height: 1.4;
 }
 
 .cfg-msg.err {
   color: #ff9b8f;
 }
 
-.btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-  filter: none;
+/* 中等屏幕：收窄两侧栏。 */
+@media (max-width: 1500px) {
+  .app {
+    grid-template-columns: 360px minmax(0, 1fr) 420px;
+  }
+  .kpi-value {
+    font-size: 21px;
+  }
+}
+
+/* 窄屏：改为上下两段，舞台在上、面板在下并允许滚动。 */
+@media (max-width: 1180px) {
+  body {
+    overflow: auto;
+  }
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 56vh auto auto;
+    height: auto;
+    min-height: 100vh;
+  }
+  .panel-left,
+  .panel-right {
+    max-height: none;
+    overflow: visible;
+  }
 }

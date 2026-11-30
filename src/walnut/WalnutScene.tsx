@@ -368,7 +368,7 @@ function SceneContent({ sim }: { sim: WalnutSim }) {
       ))}
 
       <OrbitControls
-        target={[0, 0.2, 0]}
+        target={[-1.2, 0.2, 0]}
         maxPolarAngle={Math.PI / 2.15}
         minDistance={1.2}
         maxDistance={24}
@@ -380,7 +380,7 @@ function SceneContent({ sim }: { sim: WalnutSim }) {
 // Canvas 配置阴影、像素比和初始相机，SceneContent 负责逐帧更新。
 export function WalnutScene({ sim }: { sim: WalnutSim }) {
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ position: [-4, 8, 9], fov: 45 }}>
+    <Canvas shadows dpr={[1, 2]} camera={{ position: [-4.6, 6.4, 7.6], fov: 44 }}>
       <color attach="background" args={["#dfe3e6"]} />
       <SceneContent sim={sim} />
     </Canvas>

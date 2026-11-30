@@ -5,16 +5,19 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { GROUPS } from "./exp-configs.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DUR = Number(process.env.DUR ?? 600);
 const CONC = Number(process.env.CONC ?? 6);
+const CONFIG = process.env.CONFIG ?? "exp-configs";
+const PREFIX = process.env.PREFIX ?? "exp";
+const { GROUPS } = await import(`./${CONFIG}.mjs`);
 const TOTAL = GROUPS.length;
+const RE = new RegExp(`^${PREFIX}-(\\d+)\\.json$`);
 
 const done = new Set();
 for (const f of readdirSync(HERE)) {
-  const m = /^exp-(\d+)\.json$/.exec(f);
+  const m = RE.exec(f);
   if (m) {
     try {
       JSON.parse(readFileSync(join(HERE, f), "utf8"));
@@ -24,7 +27,7 @@ for (const f of readdirSync(HERE)) {
     }
   }
 }
-console.log(`[调度] 共 ${TOTAL} 组，已完成 ${done.size} 组，并发 ${CONC}，每组 ${DUR}s 仿真`);
+console.log(`[调度] ${CONFIG} 共 ${TOTAL} 组，已完成 ${done.size} 组，并发 ${CONC}，每组 ${DUR}s 仿真`);
 
 const queue = [];
 for (let i = 0; i < TOTAL; i++) if (!done.has(i)) queue.push(i);
@@ -37,7 +40,7 @@ function launch(idx) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [join(HERE, "exp-one.mjs")], {
       cwd: HERE,
-      env: { ...process.env, DUR: String(DUR), ONLY: String(idx), OUT: `exp-${idx}.json` },
+      env: { ...process.env, CONFIG, DUR: String(DUR), ONLY: String(idx), OUT: `${PREFIX}-${idx}.json` },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
