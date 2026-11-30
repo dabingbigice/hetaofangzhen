@@ -89,3 +89,7 @@ add("上料带速1.5", { feedSpeed: 1.5 });
 
 // 物料配比（固定圆柱下从未测过混合料）
 add("配比混合(50/25/25)", { mixHalf: 50, mixQuarter: 25, mixFragment: 25 });
+
+// 追加：把本阶段最优单参数叠加（出料带速 0.8 + 腿槽宽 32cm），验证组合是否更优。
+add("P3-组合 出料带速0.8+腿槽32", { outSpeed: 0.8, legWidth: 0.32 });
+add("P3-组合 出料带速0.8+腿槽32+圆柱Φ16", { outSpeed: 0.8, legWidth: 0.32, baffleDiameter: 0.16 });

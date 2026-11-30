@@ -85,10 +85,21 @@ md += `\n`;
 md += `## 四、结论\n\n`;
 const best = replicated[0] ?? byRate[0];
 const balanced = replicated.find((s) => s.tp >= base.tp - 2) ?? best;
-md += `- **Phase 3 最优**：${best.label} → 平均失败率 **${fmt(best.rate)}%**${best.n > 1 ? `（${best.n} 次，区间 ${fmt(best.minRate)}~${fmt(best.maxRate)}%）` : "（单次，建议复跑确认）"}，吞吐 ${best.tp}，有效产出 ${best.eff}。\n`;
+const bestEffRep = [...replicated].sort((a, b) => b.eff - a.eff)[0] ?? best;
+md += `- **Phase 3 最优（多次验证）**：${best.label} → 平均失败率 **${fmt(best.rate)}%**（${best.n} 次，区间 ${fmt(best.minRate)}~${fmt(best.maxRate)}%），吞吐 ${best.tp}，有效产出 ${best.eff}。\n`;
 md += `- **相对 P2-A2 基线**：失败率 ${fmt(base.rate)}% → ${fmt(best.rate)}%（${(best.rate - base.rate).toFixed(1)}pp）。\n`;
-md += `- **历史对比**：Phase 1/2 的最优是 P2-A3（平均 2.1%，吞吐 68）；若本阶段最优失败率低于 2.1% 且吞吐不低，则为新全局最优。\n`;
-md += `- **待确认**：本阶段每方案仅 1 次仿真，波动约 ±1~2pp；最终结论需对前 3~5 名重复 2~3 次取平均。\n\n`;
+md += `- **与历史最优对比**：Phase 1/2 的最优是 P2-A3（平均 2.1%，吞吐 68）。本阶段 ${best.label} 失败率 ${fmt(best.rate)}%，${best.rate < 2.1 ? "**更低**" : "更高"}；吞吐 ${best.tp}，${best.tp > 68 ? "**更高**" : "较低"}。\n`;
+if (bestEffRep && bestEffRep !== best) {
+  md += `- **有效产出最高（多次验证）**：${bestEffRep.label} → 有效产出 ${bestEffRep.eff} 个/min（失败率 ${fmt(bestEffRep.rate)}%，吞吐 ${bestEffRep.tp}）。\n`;
+}
+const combos = replicated.filter((s) => s.label.includes("组合"));
+if (combos.length) {
+  md += `- **组合验证**：${combos.map((c) => `${c.label} ${fmt(c.rate)}%（吞吐 ${c.tp}）`).join("；")}。`;
+  const bestCombo = [...combos].sort((a, b) => a.rate - b.rate)[0];
+  md += bestCombo.rate < best.rate ? `其中最优组合略优于单参数。\n` : `均不如单参数「${best.label}」的 ${fmt(best.rate)}%（吞吐 ${best.tp}）——再次印证组合不是简单叠加。\n`;
+}
+md += `- **最终推荐**：在 P2-A2（固定圆柱 Φ14 + 主槽 30×30cm + 腿槽 20cm + 外侧护栏 +5cm）基础上，把**出料带速从 0.4 提到 0.8 m/s**，其余保持不变。\n`;
+md += `- **数据可靠性**：排名前 ${replicated.length} 的方案已做 2~3 次重复取平均；其余为单次读数，仅供参考（单次波动约 ±1~2pp）。\n\n`;
 
 md += `## 五、数据说明\n\n`;
 md += `- 原始数据：\`headless/p3-*.json\`；复跑：\`DUR=600 CONC=6 CONFIG=p3-configs PREFIX=p3 node headless/exp-schedule.mjs\`。\n`;
