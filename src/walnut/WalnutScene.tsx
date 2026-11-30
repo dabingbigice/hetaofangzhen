@@ -1,12 +1,21 @@
-// 核桃三维场景：渲染设备、实例化核桃仁，并处理挡板拖动交互。
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
+// 核桃三维场景：渲染设备、实例化核桃仁。
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { MAX_WALNUTS, type WalnutSim } from "./WalnutSim";
 import { makeWalnutGeometry, WALNUT_KINDS, type WalnutKind } from "./geometry";
 import type { DeviceState } from "./devices";
-import { BELT_TOP, CAM_S, camGeometry, camMountS, MODE_CAM, MODE_PADDLE, slideSolidGeometry } from "./devices";
+import {
+  BAFFLE_HEIGHT,
+  BELT_TOP,
+  baffleMountS,
+  camGeometry,
+  camMountS,
+  MODE_CAM,
+  outRailGeometry,
+  slideSolidGeometry,
+} from "./devices";
 
 // 物理固定步长：每秒 60 步，保证不同屏幕刷新率下运动速度一致。
 const STEP = 1 / 60;
@@ -28,32 +37,78 @@ function makeBeltTexture() {
 }
 
 // 单个设备的渲染组件，根据类型切换传送带、振动盘或滑道结构。
+// 出料带护栏：上游端按滑道倾角斜切，与滑道腿外壁端面共面对接。
+// 渲染与碰撞（devices.ts 的 outRailGeometry）共用同一几何，改倾角时一起重建。
+// 横向位置由内侧/外侧偏移决定，用 useFrame 每帧同步，拖动滑杆后立即生效。
+function OutRail({
+  incline,
+  length,
+  baseY,
+  side,
+  isInner,
+  halfWidth,
+  sim,
+}: {
+  incline: number;
+  length: number;
+  baseY: number;
+  side: number; // +1 或 -1，表示带面两侧
+  isInner: boolean; // 是否内侧护栏（两条带之间那侧）
+  halfWidth: number; // 出料带半宽
+  sim: WalnutSim;
+}) {
+  const geo = useMemo(() => outRailGeometry(incline, length), [incline, length]);
+  const ref = useRef<THREE.Mesh>(null);
+  useEffect(() => () => geo.dispose(), [geo]);
+  useFrame(() => {
+    if (!ref.current) return;
+    const off = isInner ? sim.railInsetM : sim.railOutsetM;
+    ref.current.position.z = side * (halfWidth + 0.04 + off);
+  });
+  return (
+    <mesh ref={ref} geometry={geo} position={[0, baseY + 0.2, 0]} castShadow>
+      <meshStandardMaterial color="#f2f5f7" metalness={0.1} roughness={0.35} />
+    </mesh>
+  );
+}
+
 function DeviceMesh({
   d,
   sim,
   beltTex,
-  rotating,
-  onDown,
 }: {
   d: DeviceState;
   sim: WalnutSim;
   beltTex: THREE.Texture;
-  rotating: boolean;
-  onDown: (e: ThreeEvent<PointerEvent>) => void;
 }) {
   const p = d.params;
   // 凸轮每帧跟随仿真相位做往复摆动，摆幅与型线均可在界面调整。
   const camRef = useRef<THREE.Group>(null);
   const camRootRef = useRef<THREE.Group>(null);
   const camBaseRef = useRef<THREE.Group>(null);
-  // 凸轮与底座环每帧直接取仿真的纵向位移，拖动滑杆后立即贴着斜面跟随；
-  // 固定挡板模式下凸轮不显示，底座环留在默认安装位。
-  const camX = camMountS(p.trunk, p.mode === MODE_CAM ? sim.camShiftM : 0);
+  const baffleRef = useRef<THREE.Group>(null);
+  // 出料带带面：宽度与中心随内外护栏偏移同步调整（渲染与碰撞保持一致）。
+  const beltRef = useRef<THREE.Mesh>(null);
+  // 凸轮、固定圆柱与底座环每帧直接取仿真的纵向位移，拖动滑杆后立即贴着斜面跟随；
+  // 凸轮模式底座环围着凸轮，固定圆柱模式底座环围着圆柱。
+  const isCam = p.mode === MODE_CAM;
+  const camX = camMountS(p.trunk, isCam ? sim.camShiftM : 0);
+  const baffleX = baffleMountS(sim.baffleShiftM);
   useFrame(() => {
     if (camRef.current) camRef.current.rotation.y = sim.camPhase;
-    const x = camMountS(p.trunk, sim.mode() === MODE_CAM ? sim.camShiftM : 0);
-    if (camRootRef.current) camRootRef.current.position.x = x;
-    if (camBaseRef.current) camBaseRef.current.position.x = x;
+    const cx = camMountS(p.trunk, sim.mode() === MODE_CAM ? sim.camShiftM : 0);
+    const bx = baffleMountS(sim.baffleShiftM);
+    if (camRootRef.current) camRootRef.current.position.x = cx;
+    if (camBaseRef.current) camBaseRef.current.position.x = sim.mode() === MODE_CAM ? cx : bx;
+    if (baffleRef.current) baffleRef.current.position.x = bx;
+    // 出料带带面随护栏偏移同步调宽度与中心：scale.z 缩放出新宽度，position.z 平移中心。
+    if (beltRef.current) {
+      const w = p.obs ? p.width + sim.railInsetM + sim.railOutsetM : p.width;
+      const offPlus = d.z < 0 ? sim.railInsetM : sim.railOutsetM;
+      const offMinus = d.z < 0 ? sim.railOutsetM : sim.railInsetM;
+      beltRef.current.scale.z = w / (p.width || 1);
+      beltRef.current.position.z = (offPlus - offMinus) / 2;
+    }
   });
   // 型线或厚度变化时（camVersion 递增）重建网格，与碰撞体保持同一份参数。
   const camGeo = useMemo(
@@ -76,16 +131,33 @@ function DeviceMesh({
       const baseY = p.baseY ?? 0;
       body = (
         <>
-          <mesh position={[0, baseY + 0.1, 0]} castShadow receiveShadow>
+          <mesh ref={beltRef} position={[0, baseY + 0.1, 0]} castShadow receiveShadow>
             <boxGeometry args={[p.length, 0.2, p.width]} />
             <meshStandardMaterial map={beltTex} roughness={0.6} />
           </mesh>
-          {[1, -1].map((s) => (
-            <mesh key={s} position={[0, baseY + 0.26, s * (p.width / 2 + 0.04)]} castShadow>
-              <boxGeometry args={[p.length, 0.12, 0.08]} />
-              {railMat}
-            </mesh>
-          ))}
+          {p.obs && p.railIncline != null ? (
+            // 出料带护栏：斜切端头贴合滑道外壁（渲染与碰撞同一几何）。
+            // 内外侧护栏横向位置可调：内侧 = 靠近 z=0 那侧（s 与 d.z 异号）。
+            [1, -1].map((s) => (
+              <OutRail
+                key={s}
+                incline={p.railIncline}
+                length={p.length}
+                baseY={baseY}
+                side={s}
+                isInner={s * d.z < 0}
+                halfWidth={p.width / 2}
+                sim={sim}
+              />
+            ))
+          ) : (
+            [1, -1].map((s) => (
+              <mesh key={s} position={[0, baseY + 0.26, s * (p.width / 2 + 0.04)]} castShadow>
+                <boxGeometry args={[p.length, 0.12, 0.08]} />
+                {railMat}
+              </mesh>
+            ))
+          )}
           {p.feed
             ? [1, -1].map((s) => (
                 <group key={`feed${s}`}>
@@ -139,10 +211,8 @@ function DeviceMesh({
       break;
     }
     case "slide": {
-      // 整板绕 Z 轴倾斜，板上的凸轮/挡板与物理模型使用同一安装坐标。
+      // 整板绕 Z 轴倾斜，板上的凸轮/圆柱与物理模型使用同一安装坐标。
       const t = (p.incline * Math.PI) / 180;
-      const c = Math.cos(t);
-      const T = p.trunk;
       // 装饰轴与支撑柱跟随凸轮厚度，厚凸轮不会被短轴穿过、薄凸轮也不会顶出长轴。
       const camT = sim.camThicknessM;
       const camAxisH = camT + 0.002;
@@ -156,7 +226,7 @@ function DeviceMesh({
             <mesh geometry={slideGeo} castShadow receiveShadow>
               {plateMat}
             </mesh>
-            <group ref={camBaseRef} position={[camX, 0, 0]}>
+            <group ref={camBaseRef} position={[isCam ? camX : baffleX, 0, 0]}>
               <mesh position={[0, -0.014, 0]} rotation-x={-Math.PI / 2}>
                 <circleGeometry args={[0.15, 32]} />
                 <meshStandardMaterial color="#22262b" roughness={0.8} />
@@ -168,7 +238,7 @@ function DeviceMesh({
             </group>
             {p.mode === MODE_CAM ? (
               // 凸轮模式：内部凸轮网格跟随 camPhase 做往复摆动，整体沿斜面纵向可移。
-              <group ref={camRootRef} onPointerDown={onDown} position={[camX, 0, 0]}>
+              <group ref={camRootRef} position={[camX, 0, 0]}>
                 <group ref={camRef} position={[0, 0.03, 0]}>
                   <mesh geometry={camGeo} castShadow>
                     <meshStandardMaterial color="#9aa4ad" metalness={0.6} roughness={0.3} />
@@ -188,32 +258,17 @@ function DeviceMesh({
                 </mesh>
               </group>
             ) : (
-              // 挡板模式：拖动时高亮，旋转角由指针在带面上的位置决定。
-              <group onPointerDown={onDown} position={[CAM_S, 0.045, 0]}>
-                <group rotation-y={(p.angle * Math.PI) / 180}>
-                  <mesh position={[0.08, 0, 0]} castShadow>
-                    <boxGeometry args={[0.16, 0.012, 0.04]} />
-                    <meshStandardMaterial
-                      color={rotating ? "#8cc6ff" : "#e6ebef"}
-                      metalness={0.1}
-                      roughness={0.3}
-                    />
-                  </mesh>
-                </group>
-                <mesh>
-                  <cylinderGeometry args={[0.02, 0.02, 0.06, 16]} />
+              // 固定圆柱模式：立在滑道上的圆形挡销，直径与安装位和碰撞体共用同一份参数。
+              <group ref={baffleRef} position={[baffleX, 0, 0]}>
+                <mesh position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]} castShadow>
+                  <cylinderGeometry
+                    args={[sim.baffleDiameterM / 2, sim.baffleDiameterM / 2, BAFFLE_HEIGHT, 32]}
+                  />
                   <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
                 </mesh>
               </group>
             )}
           </group>
-          {/* 拖动时显示凸轮旋转范围提示圈。 */}
-          {rotating && (
-            <mesh rotation-x={-Math.PI / 2} position={[(T - 0.06) * c, BELT_TOP - (T - 0.06) * Math.sin(t) + 0.02, 0]}>
-              <circleGeometry args={[0.1, 40]} />
-              <meshBasicMaterial color="#4da3ff" transparent opacity={0.25} depthWrite={false} />
-            </mesh>
-          )}
         </>
       );
       break;
@@ -230,10 +285,6 @@ function DeviceMesh({
 
 // 场景内容：管理固定步长、设备、实例化核桃、灯光和拖动交互。
 function SceneContent({ sim }: { sim: WalnutSim }) {
-  const [rotating, setRotating] = useState(false);
-  // plane/hit 用于把鼠标射线投影到水平面，hit 复用避免每次分配向量。
-  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
-  const hit = useMemo(() => new THREE.Vector3(), []);
   const beltTex = useMemo(makeBeltTexture, []);
   // 每类核桃只生成一份几何，分别用一个 InstancedMesh 批量绘制。
   const geos = useMemo(
@@ -243,13 +294,6 @@ function SceneContent({ sim }: { sim: WalnutSim }) {
   const meshRefs = useRef<Partial<Record<WalnutKind, THREE.InstancedMesh | null>>>({});
   const acc = useRef(0);
   const tmp = useMemo(() => new THREE.Object3D(), []);
-
-  // 指针在设备外松开时也要结束拖动，因此监听 window 的 pointerup。
-  useEffect(() => {
-    const up = () => setRotating(false);
-    window.addEventListener("pointerup", up);
-    return () => window.removeEventListener("pointerup", up);
-  }, []);
 
   // 累加真实帧时间并以固定步长推进，保证不同帧率下物理速度一致。
   useFrame((_state, delta) => {
@@ -278,23 +322,6 @@ function SceneContent({ sim }: { sim: WalnutSim }) {
     if (sim.running) beltTex.offset.x -= delta * 0.2;
   });
 
-  // 挡板按下后进入拖动状态，并阻止 OrbitControls 同时旋转相机。
-  const onPaddleDown = (e: ThreeEvent<PointerEvent>) => {
-    e.stopPropagation();
-    setRotating(true);
-  };
-
-  // 鼠标在地面移动时，按相对挡板支点的方位角计算 -10°~10° 档板角度。
-  const onFloorMove = (e: ThreeEvent<PointerEvent>) => {
-    if (!rotating || sim.mode() !== MODE_PADDLE) return;
-    const d = sim.devices.find((v) => v.type === "slide");
-    if (!d || !e.ray.intersectPlane(plane, hit)) return;
-    const t = (d.params.incline * Math.PI) / 180;
-    const px = d.x + CAM_S * Math.cos(t) + 0.045 * Math.sin(t);
-    const deg = (Math.atan2(-(hit.z - d.z), hit.x - px) * 180) / Math.PI;
-    sim.setAngle(deg);
-  };
-
   return (
     <>
       <ambientLight intensity={0.65} />
@@ -309,13 +336,7 @@ function SceneContent({ sim }: { sim: WalnutSim }) {
         shadow-camera-top={10}
         shadow-camera-bottom={-10}
       />
-      {/* 地面同时作为挡板拖动的射线接收面。 */}
-      <mesh
-        rotation-x={-Math.PI / 2}
-        position-y={-0.8}
-        receiveShadow
-        onPointerMove={onFloorMove}
-      >
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.8} receiveShadow>
         <planeGeometry args={[60, 60]} />
         <meshStandardMaterial color="#d3d8dc" />
       </mesh>
@@ -327,8 +348,6 @@ function SceneContent({ sim }: { sim: WalnutSim }) {
           d={d}
           sim={sim}
           beltTex={beltTex}
-          rotating={rotating && d.type === "slide"}
-          onDown={onPaddleDown}
         />
       ))}
 
@@ -348,10 +367,8 @@ function SceneContent({ sim }: { sim: WalnutSim }) {
         </instancedMesh>
       ))}
 
-      {/* 拖动挡板时禁用相机控制，避免两个交互互相干扰。 */}
       <OrbitControls
         target={[0, 0.2, 0]}
-        enabled={!rotating}
         maxPolarAngle={Math.PI / 2.15}
         minDistance={1.2}
         maxDistance={24}

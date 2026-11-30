@@ -2,6 +2,12 @@
 import * as CANNON from "cannon-es";
 import { makeWalnutBody, WALNUT_KINDS, type WalnutKind } from "./geometry";
 import {
+  BAFFLE_DIAMETER_DEFAULT,
+  BAFFLE_DIAMETER_MAX,
+  BAFFLE_DIAMETER_MIN,
+  BAFFLE_SHIFT_DEFAULT,
+  BAFFLE_SHIFT_MAX,
+  BAFFLE_SHIFT_MIN,
   BELT_TOP,
   buildDevice,
   CAM_THICKNESS_DEFAULT,
@@ -16,12 +22,20 @@ import {
   legEnds,
   MODE_CAM,
   MODE_PADDLE,
+  RAIL_INSET_DEFAULT,
+  RAIL_INSET_MAX,
+  RAIL_INSET_MIN,
+  RAIL_OUTSET_DEFAULT,
+  RAIL_OUTSET_MAX,
+  RAIL_OUTSET_MIN,
   slideQuat,
   toLocal,
   type BuiltDevice,
   type DeviceState,
   type P2,
 } from "./devices";
+// 转出口供无头脚本与外部复用（滑道出口的世界坐标）。
+export { legEnds };
 
 // 同时在物理世界中的核桃上限，以及堵塞判断和振动频率常量。
 export const MAX_WALNUTS = 260;
@@ -35,6 +49,11 @@ export const CAM_SWING_DEG = 60;
 // 振动幅度（盘底竖直速度幅值，m/s）的可选范围；默认 0.6。
 export const VIB_AMP_MIN = 0.1;
 export const VIB_AMP_MAX = 4.0;
+// 紧密出料阈值（s）：同一通道相邻两个物料出料间隔小于此值时，判定为「紧密出料」，
+// 两个物料都算失败物料。界面可随时调整。
+export const TIGHT_THRESHOLD_DEFAULT = 0.2;
+export const TIGHT_THRESHOLD_MIN = 0.05;
+export const TIGHT_THRESHOLD_MAX = 0.5;
 // 出料间隔随振动幅度线性缩短（系数 1.0 − 0.45×幅度），到此处饱和。
 // 不设下限的话幅度超过 2.22 系数会变负，每步都生成核桃，瞬间灌满滑道。
 const SPAWN_INTERVAL_FLOOR = 0.3;
@@ -56,6 +75,14 @@ export interface WalnutSimConfig {
   camThickness: number;
   camShift: number;
   camProfile: P2[];
+  // 固定圆柱的直径（m）与沿斜面位移（m）。旧存档没有这两项时取默认值。
+  baffleDiameter: number;
+  baffleShift: number;
+  // 出料带护栏的内侧/外侧横向偏移（m）。旧存档没有这两项时取默认值。
+  railInset: number;
+  railOutset: number;
+  // 紧密出料阈值（s）。旧存档没有时取默认值。
+  tightThreshold: number;
   slide: Record<string, number>; // DIM_FIELDS 各项 + incline
   vibAmp: number;
   feedSpeed: number;
@@ -65,7 +92,7 @@ export interface WalnutSimConfig {
 
 // 配置存在浏览器本地存储；URL 带这些参数之一时不恢复存档，保证无头测试可复现。
 export const CONFIG_STORAGE_KEY = "walnut-sim-config-v1";
-const CONFIG_URL_KEYS = ["mode", "angle", "cam", "swing", "thick", "shift", "incline"];
+const CONFIG_URL_KEYS = ["mode", "angle", "cam", "swing", "thick", "shift", "incline", "bdia", "bshift", "rinset", "routset", "tight"];
 
 // 配置校验：数字字段必须有限并钳位到界面可选范围，结构损坏时返回错误文案。
 // 钳位而不是拒绝，是为了旧存档或手改过的数值仍能尽量加载。
@@ -82,13 +109,26 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
     camSwing: [30, 180],
     camThickness: [CAM_THICKNESS_MIN, CAM_THICKNESS_MAX],
     camShift: [CAM_SHIFT_MIN, CAM_SHIFT_MAX],
+    baffleDiameter: [BAFFLE_DIAMETER_MIN, BAFFLE_DIAMETER_MAX],
+    baffleShift: [BAFFLE_SHIFT_MIN, BAFFLE_SHIFT_MAX],
+    railInset: [RAIL_INSET_MIN, RAIL_INSET_MAX],
+    railOutset: [RAIL_OUTSET_MIN, RAIL_OUTSET_MAX],
+    tightThreshold: [TIGHT_THRESHOLD_MIN, TIGHT_THRESHOLD_MAX],
     vibAmp: [VIB_AMP_MIN, VIB_AMP_MAX],
     feedSpeed: [0.5, 2.5],
     outSpeed: [0.1, 1.5],
   };
+  // 后加的配置项：旧存档里没有，缺失时用默认值补上，而不是判为损坏。
+  const fieldDefaults: Record<string, number> = {
+    baffleDiameter: BAFFLE_DIAMETER_DEFAULT,
+    baffleShift: BAFFLE_SHIFT_DEFAULT,
+    railInset: RAIL_INSET_DEFAULT,
+    railOutset: RAIL_OUTSET_DEFAULT,
+    tightThreshold: TIGHT_THRESHOLD_DEFAULT,
+  };
   const n: Record<string, number> = {};
   for (const [k, [lo, hi]] of Object.entries(fields)) {
-    const v = num(r[k], lo, hi, k);
+    const v = num(r[k] ?? fieldDefaults[k], lo, hi, k);
     if (typeof v === "string") return v;
     n[k] = v;
   }
@@ -130,6 +170,11 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
     camThickness: n.camThickness,
     camShift: n.camShift,
     camProfile,
+    baffleDiameter: n.baffleDiameter,
+    baffleShift: n.baffleShift,
+    railInset: n.railInset,
+    railOutset: n.railOutset,
+    tightThreshold: n.tightThreshold,
     slide,
     vibAmp: n.vibAmp,
     feedSpeed: n.feedSpeed,
@@ -168,6 +213,12 @@ export interface WalnutStats {
   kindsB: Record<WalnutKind, number>;
   rateA: number;
   rateB: number;
+  // 紧密出料失败物料数（分通道）与判定阈值（s）。
+  tightFailA: number;
+  tightFailB: number;
+  tightThreshold: number;
+  // 出料失败率（%）：失败物料数 / 总出料数，保留 1 位小数。
+  tightFailRate: number;
   history: WalnutHistoryPoint[];
 }
 
@@ -215,6 +266,12 @@ export class WalnutSim {
     B: { half: 0, quarter: 0, fragment: 0 },
   };
   private lastCollect: Record<Lane, number> = { A: 0, B: 0 };
+  // 紧密出料失败统计：同一通道相邻两粒出料间隔 < 阈值时，两粒都记为失败物料。
+  // tightFail 累计失败数；laneLastTime 记录该通道上一粒的出料时间（-1 表示还没有）；
+  // lanePrevFailed 记录上一粒是否已因紧跟其后的一粒而被记为失败，避免重复计数。
+  private tightFail: Record<Lane, number> = { A: 0, B: 0 };
+  private laneLastTime: Record<Lane, number> = { A: -1, B: -1 };
+  private lanePrevFailed: Record<Lane, boolean> = { A: false, B: false };
   // 队列与进入时间记录：entries 用于计算粒间距，entered 防止重复记录同一粒。
   private queue: Record<Lane, number> = { A: 0, B: 0 };
   private entries: Record<Lane, number[]> = { A: [], B: [] };
@@ -233,6 +290,16 @@ export class WalnutSim {
   // 凸轮沿斜面的纵向位移（m）：改变安装点，需重建滑道以更新运动学刚体的 home。
   camShiftM = CAM_SHIFT_DEFAULT;
   camVersion = 0;
+  // 固定圆柱的直径（m）与沿斜面位移（m）：都会改变碰撞体位置或大小，修改后重建滑道；
+  // baffleVersion 递增供渲染层参考。
+  baffleDiameterM = BAFFLE_DIAMETER_DEFAULT;
+  baffleShiftM = BAFFLE_SHIFT_DEFAULT;
+  baffleVersion = 0;
+  // 出料带护栏的内侧/外侧横向偏移（m）：改变护栏碰撞体位置，需重建两条出料带。
+  railInsetM = RAIL_INSET_DEFAULT;
+  railOutsetM = RAIL_OUTSET_DEFAULT;
+  // 紧密出料阈值（s）：同一通道相邻两粒出料间隔小于此值时判为失败物料。
+  tightThresholdM = TIGHT_THRESHOLD_DEFAULT;
 
   constructor() {
     // 关闭休眠，保证振动盘和凸轮能持续推动接触核桃。
@@ -288,6 +355,29 @@ export class WalnutSim {
     if (Number.isFinite(urlShift) && urlShift !== 0) {
       this.camShiftM = Math.max(CAM_SHIFT_MIN, Math.min(CAM_SHIFT_MAX, urlShift));
     }
+    // URL 参数指定固定圆柱的直径 bdia（m）与沿斜面位移 bshift（m）。设备尚未构建，只写状态。
+    const urlBDia = Number(q.get("bdia"));
+    if (Number.isFinite(urlBDia) && urlBDia > 0) {
+      this.baffleDiameterM = Math.max(BAFFLE_DIAMETER_MIN, Math.min(BAFFLE_DIAMETER_MAX, urlBDia));
+    }
+    const urlBShift = Number(q.get("bshift"));
+    if (Number.isFinite(urlBShift) && urlBShift !== 0) {
+      this.baffleShiftM = Math.max(BAFFLE_SHIFT_MIN, Math.min(BAFFLE_SHIFT_MAX, urlBShift));
+    }
+    // URL 参数指定出料带护栏的内侧 rinset / 外侧 routset 横向偏移（m）。设备尚未构建，只写状态。
+    const urlRailInset = Number(q.get("rinset"));
+    if (Number.isFinite(urlRailInset) && urlRailInset !== 0) {
+      this.railInsetM = Math.max(RAIL_INSET_MIN, Math.min(RAIL_INSET_MAX, urlRailInset));
+    }
+    const urlRailOutset = Number(q.get("routset"));
+    if (Number.isFinite(urlRailOutset) && urlRailOutset !== 0) {
+      this.railOutsetM = Math.max(RAIL_OUTSET_MIN, Math.min(RAIL_OUTSET_MAX, urlRailOutset));
+    }
+    // URL 参数指定紧密出料阈值 tight（s）。
+    const urlTight = Number(q.get("tight"));
+    if (Number.isFinite(urlTight) && urlTight > 0) {
+      this.tightThresholdM = Math.max(TIGHT_THRESHOLD_MIN, Math.min(TIGHT_THRESHOLD_MAX, urlTight));
+    }
     const urlIncline = Number(q.get("incline"));
     if (slide && Number.isFinite(urlIncline) && urlIncline !== 0) {
       slide.params.incline = Math.max(10, Math.min(35, urlIncline));
@@ -296,7 +386,8 @@ export class WalnutSim {
     // URL 没有指定任何参数时，恢复上次保存的配置；URL 参数优先，保证无头测试可复现。
     const saved = CONFIG_URL_KEYS.some((k) => q.has(k)) ? null : this.readSavedConfig();
     if (saved) this.applyConfig(saved, true);
-    // URL 参数应用完成后，按默认布局构建全部设备刚体。
+    // 统一按当前滑道参数重排出料带位置与护栏倾角（幂等），再构建全部设备刚体。
+    this.reflow();
     for (const d of this.devices) this.rebuild(d.id);
   }
 
@@ -321,7 +412,7 @@ export class WalnutSim {
     return this.slide()?.params.angle ?? 0;
   }
 
-  // 切换凸轮/挡板模式后重建滑道，因为两种机构碰撞体不同。
+  // 切换凸轮/圆柱模式后重建滑道，因为两种机构碰撞体不同。
   setMode(mode: number) {
     const d = this.slide();
     if (!d) return;
@@ -376,6 +467,68 @@ export class WalnutSim {
 
   camShift(): number {
     return this.camShiftM;
+  }
+
+  // 固定圆柱直径（m），限制在界面可选范围；改变大小需重建滑道碰撞体。
+  setBaffleDiameter(v: number) {
+    this.baffleDiameterM = Math.max(BAFFLE_DIAMETER_MIN, Math.min(BAFFLE_DIAMETER_MAX, v));
+    this.baffleVersion++;
+    this.rebuild(3);
+  }
+
+  baffleDiameter(): number {
+    return this.baffleDiameterM;
+  }
+
+  // 固定圆柱沿斜面的纵向位移（m，正=下游）；改变安装点需重建滑道碰撞体。
+  setBaffleShift(v: number) {
+    this.baffleShiftM = Math.max(BAFFLE_SHIFT_MIN, Math.min(BAFFLE_SHIFT_MAX, v));
+    this.baffleVersion++;
+    this.rebuild(3);
+  }
+
+  baffleShift(): number {
+    return this.baffleShiftM;
+  }
+
+  // 出料带护栏内侧横向偏移（m，正值向两条带之间移动）；改变护栏碰撞体位置，需重建两条出料带。
+  setRailInset(v: number) {
+    this.railInsetM = Math.max(RAIL_INSET_MIN, Math.min(RAIL_INSET_MAX, v));
+    for (const d of this.devices) {
+      if (d.type === "belt" && d.params.obs) this.rebuild(d.id);
+    }
+  }
+
+  railInset(): number {
+    return this.railInsetM;
+  }
+
+  // 出料带护栏外侧横向偏移（m，正值向远离带面方向移动）；同内侧，重建两条出料带。
+  setRailOutset(v: number) {
+    this.railOutsetM = Math.max(RAIL_OUTSET_MIN, Math.min(RAIL_OUTSET_MAX, v));
+    for (const d of this.devices) {
+      if (d.type === "belt" && d.params.obs) this.rebuild(d.id);
+    }
+  }
+
+  railOutset(): number {
+    return this.railOutsetM;
+  }
+
+  // 出料带的实际带面半宽：随内外护栏偏移同步调整（带面边缘始终贴着两侧护栏内表面）。
+  // 上料带（feed=1）没有护栏偏移，返回原宽。
+  private beltHalfWidth(d: DeviceState): number {
+    if (!d.params.obs) return d.params.width / 2;
+    return (d.params.width + this.railInsetM + this.railOutsetM) / 2;
+  }
+
+  // 紧密出料阈值（s）：小于此间隔的相邻两粒判为失败物料，只改状态不重建设备。
+  setTightThreshold(v: number) {
+    this.tightThresholdM = Math.max(TIGHT_THRESHOLD_MIN, Math.min(TIGHT_THRESHOLD_MAX, v));
+  }
+
+  tightThreshold(): number {
+    return this.tightThresholdM;
   }
 
   // 替换凸轮型线：校验后重建滑道碰撞体，并递增版本号让渲染层同步刷新。
@@ -442,6 +595,8 @@ export class WalnutSim {
       d.z = e.z - 0.7 * Math.sin(e.yaw);
       d.yaw = e.yaw;
       d.params.baseY = e.y - BELT_TOP;
+      // 护边上游端按滑道倾角斜切：出料带构建护栏时从这里取倾角，贴合腿外壁端面。
+      d.params.railIncline = s.params.incline;
     }
   }
 
@@ -485,6 +640,11 @@ export class WalnutSim {
     this.camThicknessM = CAM_THICKNESS_DEFAULT;
     this.camShiftM = CAM_SHIFT_DEFAULT;
     this.camVersion++;
+    this.baffleDiameterM = BAFFLE_DIAMETER_DEFAULT;
+    this.baffleShiftM = BAFFLE_SHIFT_DEFAULT;
+    this.baffleVersion++;
+    this.railInsetM = RAIL_INSET_DEFAULT;
+    this.railOutsetM = RAIL_OUTSET_DEFAULT;
     this.devices = defaultLayout();
     for (const d of this.devices) this.rebuild(d.id);
     this.reset();
@@ -505,6 +665,11 @@ export class WalnutSim {
       camThickness: this.camThicknessM,
       camShift: this.camShiftM,
       camProfile: this.camProfile.map((pt) => [pt[0], pt[1]] as P2),
+      baffleDiameter: this.baffleDiameterM,
+      baffleShift: this.baffleShiftM,
+      railInset: this.railInsetM,
+      railOutset: this.railOutsetM,
+      tightThreshold: this.tightThresholdM,
       slide,
       vibAmp: this.vibAmp(),
       feedSpeed: this.feedSpeed(),
@@ -525,6 +690,12 @@ export class WalnutSim {
     this.camThicknessM = c.camThickness;
     this.camShiftM = c.camShift;
     this.camVersion++;
+    this.baffleDiameterM = c.baffleDiameter;
+    this.baffleShiftM = c.baffleShift;
+    this.baffleVersion++;
+    this.railInsetM = c.railInset;
+    this.railOutsetM = c.railOutset;
+    this.tightThresholdM = c.tightThreshold;
     this.config = { ...c.mix };
     const slide = this.slide();
     if (slide) {
@@ -610,6 +781,9 @@ export class WalnutSim {
       B: { half: 0, quarter: 0, fragment: 0 },
     };
     this.lastCollect = { A: 0, B: 0 };
+    this.tightFail = { A: 0, B: 0 };
+    this.laneLastTime = { A: -1, B: -1 };
+    this.lanePrevFailed = { A: false, B: false };
     this.queue = { A: 0, B: 0 };
     this.entries = { A: [], B: [] };
     this.entered.clear();
@@ -702,7 +876,7 @@ export class WalnutSim {
       for (const w of this.walnuts) {
         if (w.body.position.y < top - 0.1 || w.body.position.y > top + 0.15) continue;
         const [lx, lz] = toLocal(d, w.body.position.x, w.body.position.z);
-        if (Math.abs(lx) > d.params.length / 2 || Math.abs(lz) > d.params.width / 2 + 0.03) {
+        if (Math.abs(lx) > d.params.length / 2 || Math.abs(lz) > this.beltHalfWidth(d) + 0.03) {
           continue;
         }
         w.body.velocity.x += (bvx - w.body.velocity.x) * drag;
@@ -753,7 +927,7 @@ export class WalnutSim {
       for (const w of this.walnuts) {
         if (w.body.position.y < top - 0.1) continue;
         const [lx, lz] = toLocal(d, w.body.position.x, w.body.position.z);
-        if (Math.abs(lx) <= d.params.length / 2 && Math.abs(lz) <= d.params.width / 2 + 0.03) {
+        if (Math.abs(lx) <= d.params.length / 2 && Math.abs(lz) <= this.beltHalfWidth(d) + 0.03) {
           beltCount++;
         }
       }
@@ -780,6 +954,12 @@ export class WalnutSim {
       kindsB: { ...this.laneKinds.B },
       rateA: this.laneAt.A.length * 2,
       rateB: this.laneAt.B.length * 2,
+      tightFailA: this.tightFail.A,
+      tightFailB: this.tightFail.B,
+      tightThreshold: this.tightThresholdM,
+      tightFailRate: total
+        ? Math.round(((this.tightFail.A + this.tightFail.B) / total) * 1000) / 10
+        : 0,
       history: this.history,
     };
   }
@@ -791,7 +971,18 @@ export class WalnutSim {
     if (!d) return;
     this.built.set(
       id,
-      buildDevice(d, this.world, this.mats, this.camProfile, this.camThicknessM, this.camShiftM),
+      buildDevice(
+        d,
+        this.world,
+        this.mats,
+        this.camProfile,
+        this.camThicknessM,
+        this.camShiftM,
+        this.baffleDiameterM,
+        this.baffleShiftM,
+        this.railInsetM,
+        this.railOutsetM,
+      ),
     );
   }
 
@@ -861,7 +1052,7 @@ export class WalnutSim {
       for (const w of this.walnuts) {
         if (w.body.position.y < top - 0.1) continue;
         const [lx, lz] = toLocal(d, w.body.position.x, w.body.position.z);
-        if (Math.abs(lz) > p.width / 2 + 0.03) continue;
+        if (Math.abs(lz) > this.beltHalfWidth(d) + 0.03) continue;
         if (lx < -p.length / 2 + 0.3) queue[lane]++;
         if (!this.entered.has(w.id) && lx > -p.length / 2 + 0.1 && lx < p.length / 2) {
           this.entered.add(w.id);
@@ -894,7 +1085,7 @@ export class WalnutSim {
         const [lx, lz] = toLocal(d, w.body.position.x, w.body.position.z);
         return (
           lx > d.params.length / 2 - 0.05 &&
-          Math.abs(lz) <= d.params.width / 2 + 0.03
+          Math.abs(lz) <= this.beltHalfWidth(d) + 0.03
         );
       });
       for (const w of taken) {
@@ -905,6 +1096,19 @@ export class WalnutSim {
         this.laneAt[lane].push(this.time);
         this.laneKinds[lane][w.kind]++;
         this.lastCollect[lane] = this.time;
+        // 紧密出料判定：同一通道相邻两粒出料间隔 < 阈值时，两粒都算失败物料。
+        // 当前粒紧跟上一粒 → 当前粒失败；上一粒若尚未被记为失败，也追溯记为失败。
+        const lastT = this.laneLastTime[lane];
+        if (lastT >= 0 && this.time - lastT < this.tightThresholdM) {
+          this.tightFail[lane]++;
+          if (!this.lanePrevFailed[lane]) {
+            this.tightFail[lane]++;
+            this.lanePrevFailed[lane] = true;
+          }
+        } else {
+          this.lanePrevFailed[lane] = false;
+        }
+        this.laneLastTime[lane] = this.time;
       }
       if (taken.length) {
         const ids = new Set(taken.map((w) => w.id));

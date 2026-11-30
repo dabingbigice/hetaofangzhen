@@ -10,7 +10,7 @@
 
 - 振动盘一颗一颗吐出核桃仁。
 - 上料带把核桃仁送进人字形重力滑道。
-- 分料机构把核桃仁分成 A、B 两条通道。有两种可选：**左右摆动的凸轮**（默认）或固定挡板。凸轮的摆幅、轮廓、厚度、沿斜面位置都能调。
+- 分料机构把核桃仁分成 A、B 两条通道。有两种可选：**左右摆动的凸轮**（默认）或固定圆柱（立在滑道上的圆销）。凸轮的摆幅、轮廓、厚度、沿斜面位置都能调；圆柱的直径和沿斜面位置能调。
 - 两条出料带自动统计数量、种类、速率、占比和粒间距。
 - 如果长时间不出料、队列又堆起来，系统会判定为堵塞。
 
@@ -80,7 +80,7 @@ index.html → src/main.tsx → src/App.tsx → src/walnut/WalnutApp.tsx
 ### `src/walnut/WalnutApp.tsx` —— 页面
 
 - 顶部标题、双通道出料统计（数量、种类、速率、占比）、A/B 队列曲线。
-- 全部控件：分料机构切换、凸轮摆动频率 / 摆幅 / 厚度 / 沿斜面位移 / 型线编辑、挡板角度、滑道尺寸、倾角、振动幅度、两条带速、三类核桃配比。
+- 全部控件：分料机构切换、凸轮摆动频率 / 摆幅 / 厚度 / 沿斜面位移 / 型线编辑、圆柱直径 / 沿斜面位移、滑道尺寸、倾角、振动幅度、两条带速、三类核桃配比。
 - 按钮：暂停、重置仿真、重置布局、保存配置、清除保存。
 - 每 200ms 刷新统计；整体性操作（如重置布局）后调 `syncAll()` 把所有滑杆重新读一遍。
 
@@ -88,16 +88,15 @@ index.html → src/main.tsx → src/App.tsx → src/walnut/WalnutApp.tsx
 
 ### `src/walnut/WalnutScene.tsx` —— 三维画面
 
-- `DeviceMesh`：画振动盘、传送带、滑道、凸轮、挡板。
-- `SceneContent`：每帧驱动物理、画核桃、滚动传送带纹理、处理挡板拖动。
-- 凸轮网格会随 `camVersion` 重画；凸轮和底座环每帧跟随 `camShift`。
-- 拖挡板时暂时关掉相机控制，避免画面和挡板一起动。
+- `DeviceMesh`：画振动盘、传送带、滑道、凸轮、固定圆柱。
+- `SceneContent`：每帧驱动物理、画核桃、滚动传送带纹理。
+- 凸轮网格会随 `camVersion` 重画；凸轮和底座环每帧跟随 `camShift`；固定圆柱和底座环每帧跟随 `baffleShift`；出料带护栏横向位置和带面宽度每帧跟随 `railInset` / `railOutset`（带面边缘始终贴着护栏内表面）。
 
 **想改颜色材质、灯光、相机视角、鼠标交互、渲染性能，来这里。**
 
 ### `src/walnut/WalnutSim.ts` —— 物理和逻辑
 
-- 改参数的方法（都有对应的读取方法）：`setMode`、`setAngle`、`setCamSpeed`、`setCamSwing`、`setCamThickness`、`setCamShift`、`setCamProfile` / `resetCamProfile`、`setIncline`、`setSlideParams`、`setFeedSpeed`、`setOutSpeed`、`setVibAmp`。
+- 改参数的方法（都有对应的读取方法）：`setMode`、`setAngle`、`setCamSpeed`、`setCamSwing`、`setCamThickness`、`setCamShift`、`setCamProfile` / `resetCamProfile`、`setBaffleDiameter`、`setBaffleShift`、`setRailInset`、`setRailOutset`、`setTightThreshold`、`setIncline`、`setSlideParams`、`setFeedSpeed`、`setOutSpeed`、`setVibAmp`（`setAngle` 是旧矩形挡片的遗留接口，界面已不再使用）。
 - `step(dt)`：一步之内的全部动作——设置带速和凸轮摆动、到点吐核桃、推 4 个物理子步、把运动部件按回原位、带面拖曳、统计队列和堵塞、收集出口核桃、清掉掉落的。
 - `snapshot()`：算吞吐、A/B 占比、粒间距。
 - `analyze()` / `collectEnd()` / `removeFallen()`：队列与堵塞 / 出口收集 / 清理掉落。
@@ -114,6 +113,7 @@ index.html → src/main.tsx → src/App.tsx → src/walnut/WalnutApp.tsx
 - `DIM_FIELDS`：滑道尺寸滑杆的范围，存档校验也用它，改范围只改这里。
 - `slidePaths()` / `legCenter()` / `legEnds()`：滑道的轮廓、每条腿的中心线、腿的末端位置。
 - `NOSE_RADIUS`（0.06 m）和 `filletArc()`：分叉脊顶部的圆角。
+- `SCOOP_FILLET_RADIUS`（0.05 m）：左右外壁从主槽直墙转到分叉腿处的两个外圆角半径（直线斜边两端）。
 - `slideSolidGeometry()`：整块滑道的形状，**画面和碰撞共用**。
 - `camGeometry(thickness, profile)`：凸轮形状，同样画面和碰撞共用。
 - `DEFAULT_CAM_PROFILE` 及 `CAM_THICKNESS_*`、`CAM_SHIFT_*`、`camMountS()`、四个型线预设函数：凸轮相关。
@@ -146,9 +146,16 @@ index.html → src/main.tsx → src/App.tsx → src/walnut/WalnutApp.tsx
 | `SPAWN_INTERVAL_FLOOR` | 0.3 | `WalnutSim.ts` | 上料间隔系数下限 |
 | `CAM_SWING_DEG` | 60° | `WalnutSim.ts` | 默认摆幅（界面可调 30~180°） |
 | `CONFIG_STORAGE_KEY` | `walnut-sim-config-v1` | `WalnutSim.ts` | 存档键名 |
-| `NOSE_RADIUS` | 0.06 m | `devices.ts` | 分叉脊圆角半径 |
+| `NOSE_RADIUS` | 0.06 m | `devices.ts` | 分叉脊（尖嘴）圆角半径 |
+| `SCOOP_FILLET_RADIUS` | 0.05 m | `devices.ts` | 外壁主槽→分叉腿过渡处的外圆角半径 |
 | `BELT_TOP` | 0.2 m | `devices.ts` | 带面高度 |
-| `CAM_S` | 0.35 m | `devices.ts` | 固定挡板的安装位置 |
+| `CAM_S` | 0.35 m | `devices.ts` | 固定圆柱的默认安装位置（实际 = `CAM_S` + 位移） |
+| `BAFFLE_DIAMETER_DEFAULT/MIN/MAX` | 0.04 / 0.02 / 0.2 m | `devices.ts` | 固定圆柱直径（默认 / 最小 / 最大） |
+| `BAFFLE_HEIGHT` | 0.08 m | `devices.ts` | 固定圆柱高度（固定，不可调） |
+| `BAFFLE_SHIFT_DEFAULT/MIN/MAX` | 0 / −0.2 / 0.2 | `devices.ts` | 固定圆柱沿斜面位移（正 = 下游） |
+| `RAIL_INSET_DEFAULT/MIN/MAX` | 0 / −0.1 / 0.1 | `devices.ts` | 出料带内侧护栏横向偏移（正 = 向两条带之间） |
+| `RAIL_OUTSET_DEFAULT/MIN/MAX` | 0 / −0.1 / 0.1 | `devices.ts` | 出料带外侧护栏横向偏移（正 = 向外） |
+| `TIGHT_THRESHOLD_DEFAULT/MIN/MAX` | 0.2 / 0.05 / 0.5 s | `WalnutSim.ts` | 紧密出料判定阈值 |
 | `CAM_THICKNESS_DEFAULT/MIN/MAX` | 0.05 / 0.01 / 0.15 | `devices.ts` | 凸轮厚度 |
 | `CAM_SHIFT_DEFAULT/MIN/MAX` | 0 / −0.2 / 0.2 | `devices.ts` | 凸轮沿斜面位移（正 = 下游） |
 | `LEG_BASE` | 0.857 | `devices.ts` | 腿长缩放基准 |
@@ -188,7 +195,7 @@ index.html → src/main.tsx → src/App.tsx → src/walnut/WalnutApp.tsx
 | 凸轮摆动频率 / 摆幅 | `WalnutSim.ts`、`WalnutApp.tsx` | `setCamSpeed()`、`setCamSwing()` |
 | 凸轮厚度 | `devices.ts`、`WalnutSim.ts`、`WalnutScene.tsx` | `CAM_THICKNESS_*`、`setCamThickness()`、`camGeometry()` |
 | 凸轮沿斜面位置 | `devices.ts`、`WalnutSim.ts`、`WalnutScene.tsx` | `camMountS()`、`CAM_SHIFT_*`、`setCamShift()` |
-| 固定挡板角度和拖动 | `WalnutScene.tsx`、`WalnutSim.ts` | `onFloorMove()`、`setAngle()` |
+| 固定圆柱直径 / 位置 / 高度 | `devices.ts`、`WalnutSim.ts`、`WalnutScene.tsx` | `BAFFLE_*`、`baffleMountS()`、`setBaffleDiameter()`、`setBaffleShift()` |
 | 堵塞判定严格程度 | `WalnutSim.ts` | `JAM_QUEUE`、`JAM_WINDOW`、`analyze()` |
 | A/B 出料统计 | `WalnutSim.ts`、`WalnutApp.tsx` | `collectEnd()`、`snapshot()`、`DischargeStats` |
 | 相机和灯光 | `WalnutScene.tsx` | `Canvas` 和灯光节点 |
@@ -221,13 +228,17 @@ npm run preview    # 预览打包结果
 网址参数（调试和复现实验用）：
 
 ```text
-?mode=paddle      固定挡板模式
-?angle=5          挡板角度 5°
+?mode=paddle      固定圆柱模式
+?bdia=0.12        固定圆柱直径 0.12 m
+?bshift=0.1       固定圆柱沿斜面位移 0.1 m（正 = 下游，负 = 上游）
 ?cam=1.2          凸轮摆动频率 1.2 Hz
 ?swing=120        凸轮单边摆幅 120°
 ?thick=0.1        凸轮厚度 0.1 m
 ?shift=0.1        凸轮沿斜面位移 0.1 m（正 = 下游，负 = 上游）
 ?incline=30       滑道倾角 30°
+?rinset=0.01      出料带内侧护栏横向偏移 0.01 m（正 = 向两条带之间）
+?routset=0.01     出料带外侧护栏横向偏移 0.01 m（正 = 向外）
+?tight=0.2        紧密出料阈值 0.2 s
 ```
 
 注意：网址带了上面任一参数，就**不会还原**保存的配置。

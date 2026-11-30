@@ -1,6 +1,8 @@
 // 核桃上料页面：组合三维场景、设备参数、配比和双通道统计。
 import { useEffect, useState } from "react";
 import {
+  TIGHT_THRESHOLD_MAX,
+  TIGHT_THRESHOLD_MIN,
   VIB_AMP_MAX,
   VIB_AMP_MIN,
   WalnutSim,
@@ -9,6 +11,10 @@ import {
 import { WalnutScene } from "./WalnutScene";
 import { KIND_LABEL, WALNUT_KINDS } from "./geometry";
 import {
+  BAFFLE_DIAMETER_MAX,
+  BAFFLE_DIAMETER_MIN,
+  BAFFLE_SHIFT_MAX,
+  BAFFLE_SHIFT_MIN,
   CAM_THICKNESS_MAX,
   CAM_THICKNESS_MIN,
   CAM_SHIFT_MAX,
@@ -20,6 +26,10 @@ import {
   MODE_CAM,
   MODE_PADDLE,
   parseCamProfile,
+  RAIL_INSET_MAX,
+  RAIL_INSET_MIN,
+  RAIL_OUTSET_MAX,
+  RAIL_OUTSET_MIN,
   symmetricCamProfile,
   type P2,
 } from "./devices";
@@ -27,8 +37,8 @@ import {
 // 双通道出料统计：分别显示 A/B 数量、仁种类、速率和总占比。
 function DischargeStats({ stats }: { stats: WalnutStats }) {
   const lanes = [
-    { lane: "A", color: "#4da3ff", total: stats.collectedA, kinds: stats.kindsA, rate: stats.rateA },
-    { lane: "B", color: "#ffb454", total: stats.collectedB, kinds: stats.kindsB, rate: stats.rateB },
+    { lane: "A", color: "#4da3ff", total: stats.collectedA, kinds: stats.kindsA, rate: stats.rateA, fail: stats.tightFailA },
+    { lane: "B", color: "#ffb454", total: stats.collectedB, kinds: stats.kindsB, rate: stats.rateB, fail: stats.tightFailB },
   ];
   // 无出料时按 50% 显示，避免除零和空条误导。
   const sum = stats.collectedA + stats.collectedB;
@@ -55,6 +65,13 @@ function DischargeStats({ stats }: { stats: WalnutStats }) {
             <div className="discharge-kind">
               <span>出料速率</span>
               <b>{l.rate} /min</b>
+            </div>
+            <div className="discharge-kind">
+              <span>紧密出料失败</span>
+              <b style={{ color: l.fail ? "#e5484d" : undefined }}>
+                {l.fail}
+                {l.total ? `（${((l.fail / l.total) * 100).toFixed(1)}%）` : ""}
+              </b>
             </div>
           </div>
         ))}
@@ -111,7 +128,6 @@ export function WalnutApp() {
   // 暴露给无头测试脚本，后台标签页 rAF 被节流时可同步驱动物理步。
   (window as unknown as { __walnut?: typeof sim }).__walnut = sim;
   const [stats, setStats] = useState<WalnutStats>(() => sim.snapshot());
-  const [angle, setAngle] = useState(() => Math.round(sim.angle()));
   const [vib, setVib] = useState(sim.vibAmp());
   const [mode, setMode] = useState(sim.mode());
   const [camSpeed, setCamSpeed] = useState(sim.camSpeed());
@@ -128,6 +144,11 @@ export function WalnutApp() {
   const [camSwing, setCamSwingState] = useState(sim.camSwing());
   const [camThick, setCamThickState] = useState(sim.camThickness());
   const [camShift, setCamShiftState] = useState(sim.camShift());
+  const [baffleDia, setBaffleDia] = useState(sim.baffleDiameter());
+  const [baffleShift, setBaffleShift] = useState(sim.baffleShift());
+  const [railInset, setRailInset] = useState(sim.railInset());
+  const [railOutset, setRailOutset] = useState(sim.railOutset());
+  const [tightThreshold, setTightThreshold] = useState(sim.tightThreshold());
   const [camText, setCamText] = useState(() => sim.camProfileText());
   const [camMsg, setCamMsg] = useState("");
   const [camErr, setCamErr] = useState(false);
@@ -141,7 +162,6 @@ export function WalnutApp() {
 
   // 把所有参数控件从仿真重新读一遍，重置布局等整体性操作后使用。
   const syncAll = () => {
-    setAngle(Math.round(sim.angle()));
     setVib(sim.vibAmp());
     setMode(sim.mode());
     setCamSpeed(sim.camSpeed());
@@ -157,6 +177,11 @@ export function WalnutApp() {
     setCamSwingState(sim.camSwing());
     setCamThickState(sim.camThickness());
     setCamShiftState(sim.camShift());
+    setBaffleDia(sim.baffleDiameter());
+    setBaffleShift(sim.baffleShift());
+    setRailInset(sim.railInset());
+    setRailOutset(sim.railOutset());
+    setTightThreshold(sim.tightThreshold());
     setCamText(sim.camProfileText());
   };
 
@@ -181,12 +206,6 @@ export function WalnutApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sim]);
 
-  // 挡板角度单独刷新，避免与统计刷新耦合。
-  useEffect(() => {
-    const id = setInterval(() => setAngle(Math.round(sim.angle())), 200);
-    return () => clearInterval(id);
-  }, [sim]);
-
   // 状态优先级：暂停 > 堵塞 > 正常。
   const status = !stats.running
     ? { label: "已暂停", cls: "idle" }
@@ -207,6 +226,8 @@ export function WalnutApp() {
     ["通道带粒数", `${stats.beltCount}`],
     ["粒间距", `${stats.headway} s`],
     ["掉落丢失", `${stats.lost}`],
+    // 紧密出料失败：失败物料总数 + 失败率（失败数/总出料数）。
+    ["出料失败", `${stats.tightFailA + stats.tightFailB}（${stats.tightFailRate.toFixed(1)}%）`],
   ];
 
   // 配比 state 的键映射到仿真配置字段。
@@ -229,7 +250,7 @@ export function WalnutApp() {
         <DischargeStats stats={stats} />
 
         <div className="device-editor">
-          {/* 分料机构切换：凸轮连续旋转，挡板模式允许手动调角度。 */}
+          {/* 分料机构切换：凸轮往复摆动，固定圆柱模式可调直径和安装位。 */}
           <div className="mode-row">
             <span className="slider-label">分料机构</span>
             <button
@@ -250,7 +271,7 @@ export function WalnutApp() {
                 refresh();
               }}
             >
-              固定挡板
+              固定圆柱
             </button>
           </div>
           {mode === MODE_CAM ? (
@@ -385,24 +406,51 @@ export function WalnutApp() {
               </div>
             </>
           ) : (
-            <label className="slider">
-              <span className="slider-label">
-                挡板角度 <b>{angle}</b> °（0° 居中，负→B，正→A）
-              </span>
-              <input
-                type="range"
-                min={-10}
-                max={10}
-                step={1}
-                value={angle}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  sim.setAngle(v);
-                  setAngle(v);
-                  refresh();
-                }}
-              />
-            </label>
+            <>
+              {/* 圆柱直径：改动会重建渲染网格与 Cannon 碰撞体。 */}
+              <label className="slider">
+                <span className="slider-label">
+                  圆柱直径 <b>{(baffleDia * 100).toFixed(1)}</b> cm
+                </span>
+                <input
+                  type="range"
+                  min={BAFFLE_DIAMETER_MIN}
+                  max={BAFFLE_DIAMETER_MAX}
+                  step={0.005}
+                  value={baffleDia}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setBaffleDiameter(v);
+                    setBaffleDia(sim.baffleDiameter());
+                    refresh();
+                  }}
+                />
+              </label>
+              {/* 圆柱沿斜面纵向移动：0 为默认安装位，正值向下游（分叉方向）、负值向上游。 */}
+              <label className="slider">
+                <span className="slider-label">
+                  圆柱沿斜面位移{" "}
+                  <b>
+                    {baffleShift > 0 ? "+" : ""}
+                    {(baffleShift * 100).toFixed(0)}
+                  </b>{" "}
+                  cm（+ 下游 / − 上游）
+                </span>
+                <input
+                  type="range"
+                  min={BAFFLE_SHIFT_MIN}
+                  max={BAFFLE_SHIFT_MAX}
+                  step={0.005}
+                  value={baffleShift}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setBaffleShift(v);
+                    setBaffleShift(sim.baffleShift());
+                    refresh();
+                  }}
+                />
+              </label>
+            </>
           )}
           {/* 滑道尺寸变化会重建整板几何，并重新对齐两条出料带。 */}
           <div className="mode-row">
@@ -501,6 +549,72 @@ export function WalnutApp() {
                 const v = Number(e.target.value);
                 sim.setOutSpeed(v);
                 setOutSpeedState(v);
+                refresh();
+              }}
+            />
+          </label>
+          {/* 出料带四条护栏分内外两组对称调：内侧=两条带之间，外侧=远离另一条带。 */}
+          <label className="slider">
+            <span className="slider-label">
+              内侧护栏偏移{" "}
+              <b>
+                {railInset > 0 ? "+" : ""}
+                {(railInset * 100).toFixed(1)}
+              </b>{" "}
+              cm（+ 向两条带之间）
+            </span>
+            <input
+              type="range"
+              min={RAIL_INSET_MIN}
+              max={RAIL_INSET_MAX}
+              step={0.005}
+              value={railInset}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.setRailInset(v);
+                setRailInset(sim.railInset());
+                refresh();
+              }}
+            />
+          </label>
+          <label className="slider">
+            <span className="slider-label">
+              外侧护栏偏移{" "}
+              <b>
+                {railOutset > 0 ? "+" : ""}
+                {(railOutset * 100).toFixed(1)}
+              </b>{" "}
+              cm（+ 向外）
+            </span>
+            <input
+              type="range"
+              min={RAIL_OUTSET_MIN}
+              max={RAIL_OUTSET_MAX}
+              step={0.005}
+              value={railOutset}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.setRailOutset(v);
+                setRailOutset(sim.railOutset());
+                refresh();
+              }}
+            />
+          </label>
+          {/* 紧密出料阈值：同通道相邻两粒间隔小于它时，两粒都判为失败物料。 */}
+          <label className="slider">
+            <span className="slider-label">
+              紧密出料阈值 <b>{tightThreshold.toFixed(2)}</b> s
+            </span>
+            <input
+              type="range"
+              min={TIGHT_THRESHOLD_MIN}
+              max={TIGHT_THRESHOLD_MAX}
+              step={0.05}
+              value={tightThreshold}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                sim.setTightThreshold(v);
+                setTightThreshold(sim.tightThreshold());
                 refresh();
               }}
             />
