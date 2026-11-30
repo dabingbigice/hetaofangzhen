@@ -19,9 +19,26 @@ import {
   DEFAULT_CAM_PROFILE,
   defaultLayout,
   DIM_FIELDS,
+  GATE_LENGTH_DEFAULT,
+  GATE_LENGTH_MAX,
+  GATE_LENGTH_MIN,
+  GATE_SPEED_DEFAULT,
+  GATE_SPEED_MAX,
+  GATE_SPEED_MIN,
+  GATE_SWING_DEFAULT,
+  GATE_SWING_MAX,
+  GATE_SWING_MIN,
+  GATE_THICK_DEFAULT,
+  GATE_THICK_MAX,
+  GATE_THICK_MIN,
+  TWIN_TRAVEL,
   legEnds,
   MODE_CAM,
+  MODE_ELLIPSE,
+  MODE_GATE,
   MODE_PADDLE,
+  MODE_TWIN,
+  MODE_WEDGE,
   RAIL_INSET_DEFAULT,
   RAIL_INSET_MAX,
   RAIL_INSET_MIN,
@@ -78,6 +95,12 @@ export interface WalnutSimConfig {
   // 固定圆柱的直径（m）与沿斜面位移（m）。旧存档没有这两项时取默认值。
   baffleDiameter: number;
   baffleShift: number;
+  // 摆动挡板：摆幅（度）、摆频（Hz）、长度/厚度/位移（m）。旧存档没有时取默认值。
+  gateSwing: number;
+  gateSpeed: number;
+  gateLength: number;
+  gateThick: number;
+  gateShift: number;
   // 出料带护栏的内侧/外侧横向偏移（m）。旧存档没有这两项时取默认值。
   railInset: number;
   railOutset: number;
@@ -111,6 +134,11 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
     camShift: [CAM_SHIFT_MIN, CAM_SHIFT_MAX],
     baffleDiameter: [BAFFLE_DIAMETER_MIN, BAFFLE_DIAMETER_MAX],
     baffleShift: [BAFFLE_SHIFT_MIN, BAFFLE_SHIFT_MAX],
+    gateSwing: [GATE_SWING_MIN, GATE_SWING_MAX],
+    gateSpeed: [GATE_SPEED_MIN, GATE_SPEED_MAX],
+    gateLength: [GATE_LENGTH_MIN, GATE_LENGTH_MAX],
+    gateThick: [GATE_THICK_MIN, GATE_THICK_MAX],
+    gateShift: [CAM_SHIFT_MIN, CAM_SHIFT_MAX],
     railInset: [RAIL_INSET_MIN, RAIL_INSET_MAX],
     railOutset: [RAIL_OUTSET_MIN, RAIL_OUTSET_MAX],
     tightThreshold: [TIGHT_THRESHOLD_MIN, TIGHT_THRESHOLD_MAX],
@@ -122,6 +150,11 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
   const fieldDefaults: Record<string, number> = {
     baffleDiameter: BAFFLE_DIAMETER_DEFAULT,
     baffleShift: BAFFLE_SHIFT_DEFAULT,
+    gateSwing: GATE_SWING_DEFAULT,
+    gateSpeed: GATE_SPEED_DEFAULT,
+    gateLength: GATE_LENGTH_DEFAULT,
+    gateThick: GATE_THICK_DEFAULT,
+    gateShift: 0,
     railInset: RAIL_INSET_DEFAULT,
     railOutset: RAIL_OUTSET_DEFAULT,
     tightThreshold: TIGHT_THRESHOLD_DEFAULT,
@@ -163,7 +196,18 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
   }
   return {
     version: 1,
-    mode: r.mode === MODE_PADDLE ? MODE_PADDLE : MODE_CAM,
+    mode:
+      r.mode === MODE_PADDLE
+        ? MODE_PADDLE
+        : r.mode === MODE_GATE
+          ? MODE_GATE
+          : r.mode === MODE_WEDGE
+            ? MODE_WEDGE
+            : r.mode === MODE_TWIN
+              ? MODE_TWIN
+              : r.mode === MODE_ELLIPSE
+                ? MODE_ELLIPSE
+                : MODE_CAM,
     angle: n.angle,
     camSpeed: n.camSpeed,
     camSwing: n.camSwing,
@@ -172,6 +216,11 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
     camProfile,
     baffleDiameter: n.baffleDiameter,
     baffleShift: n.baffleShift,
+    gateSwing: n.gateSwing,
+    gateSpeed: n.gateSpeed,
+    gateLength: n.gateLength,
+    gateThick: n.gateThick,
+    gateShift: n.gateShift,
     railInset: n.railInset,
     railOutset: n.railOutset,
     tightThreshold: n.tightThreshold,
@@ -295,6 +344,15 @@ export class WalnutSim {
   baffleDiameterM = BAFFLE_DIAMETER_DEFAULT;
   baffleShiftM = BAFFLE_SHIFT_DEFAULT;
   baffleVersion = 0;
+  // 摆动挡板（道岔式）：当前摆角相位、单边摆幅（度）、摆频（Hz）、
+  // 挡板长度/厚度（m）与沿斜面位移（m）。长度和厚度改变几何，需重建滑道。
+  gatePhase = 0;
+  gateSwingDeg = GATE_SWING_DEFAULT;
+  gateSpeedHz = GATE_SPEED_DEFAULT;
+  gateLengthM = GATE_LENGTH_DEFAULT;
+  gateThickM = GATE_THICK_DEFAULT;
+  gateShiftM = 0;
+  gateVersion = 0;
   // 出料带护栏的内侧/外侧横向偏移（m）：改变护栏碰撞体位置，需重建两条出料带。
   railInsetM = RAIL_INSET_DEFAULT;
   railOutsetM = RAIL_OUTSET_DEFAULT;
@@ -336,6 +394,7 @@ export class WalnutSim {
       slide.params.angle = Math.max(-10, Math.min(10, urlAngle));
     }
     if (slide && q.get("mode") === "paddle") slide.params.mode = MODE_PADDLE;
+    if (slide && q.get("mode") === "gate") slide.params.mode = MODE_GATE;
     const urlCam = Number(q.get("cam"));
     if (slide && Number.isFinite(urlCam) && urlCam > 0) {
       slide.params.mode = MODE_CAM;
@@ -416,7 +475,18 @@ export class WalnutSim {
   setMode(mode: number) {
     const d = this.slide();
     if (!d) return;
-    d.params.mode = mode === MODE_PADDLE ? MODE_PADDLE : MODE_CAM;
+    d.params.mode =
+      mode === MODE_PADDLE
+        ? MODE_PADDLE
+        : mode === MODE_GATE
+          ? MODE_GATE
+          : mode === MODE_WEDGE
+            ? MODE_WEDGE
+            : mode === MODE_TWIN
+              ? MODE_TWIN
+              : mode === MODE_ELLIPSE
+                ? MODE_ELLIPSE
+                : MODE_CAM;
     this.rebuild(d.id);
   }
 
@@ -489,6 +559,53 @@ export class WalnutSim {
 
   baffleShift(): number {
     return this.baffleShiftM;
+  }
+
+  // 摆动挡板：摆幅只改运动学相位，不重建；长度/厚度改变几何，需重建滑道。
+  setGateSwing(v: number) {
+    this.gateSwingDeg = Math.max(GATE_SWING_MIN, Math.min(GATE_SWING_MAX, v));
+  }
+
+  gateSwing(): number {
+    return this.gateSwingDeg;
+  }
+
+  setGateSpeed(v: number) {
+    this.gateSpeedHz = Math.max(GATE_SPEED_MIN, Math.min(GATE_SPEED_MAX, v));
+  }
+
+  gateSpeed(): number {
+    return this.gateSpeedHz;
+  }
+
+  setGateLength(v: number) {
+    this.gateLengthM = Math.max(GATE_LENGTH_MIN, Math.min(GATE_LENGTH_MAX, v));
+    this.gateVersion++;
+    this.rebuild(3);
+  }
+
+  gateLength(): number {
+    return this.gateLengthM;
+  }
+
+  setGateThick(v: number) {
+    this.gateThickM = Math.max(GATE_THICK_MIN, Math.min(GATE_THICK_MAX, v));
+    this.gateVersion++;
+    this.rebuild(3);
+  }
+
+  gateThick(): number {
+    return this.gateThickM;
+  }
+
+  setGateShift(v: number) {
+    this.gateShiftM = Math.max(CAM_SHIFT_MIN, Math.min(CAM_SHIFT_MAX, v));
+    this.gateVersion++;
+    this.rebuild(3);
+  }
+
+  gateShift(): number {
+    return this.gateShiftM;
   }
 
   // 出料带护栏内侧横向偏移（m，正值向两条带之间移动）；改变护栏碰撞体位置，需重建两条出料带。
@@ -667,6 +784,11 @@ export class WalnutSim {
       camProfile: this.camProfile.map((pt) => [pt[0], pt[1]] as P2),
       baffleDiameter: this.baffleDiameterM,
       baffleShift: this.baffleShiftM,
+      gateSwing: this.gateSwingDeg,
+      gateSpeed: this.gateSpeedHz,
+      gateLength: this.gateLengthM,
+      gateThick: this.gateThickM,
+      gateShift: this.gateShiftM,
       railInset: this.railInsetM,
       railOutset: this.railOutsetM,
       tightThreshold: this.tightThresholdM,
@@ -693,6 +815,12 @@ export class WalnutSim {
     this.baffleDiameterM = c.baffleDiameter;
     this.baffleShiftM = c.baffleShift;
     this.baffleVersion++;
+    this.gateSwingDeg = c.gateSwing;
+    this.gateSpeedHz = c.gateSpeed;
+    this.gateLengthM = c.gateLength;
+    this.gateThickM = c.gateThick;
+    this.gateShiftM = c.gateShift;
+    this.gateVersion++;
     this.railInsetM = c.railInset;
     this.railOutsetM = c.railOutset;
     this.tightThresholdM = c.tightThreshold;
@@ -827,6 +955,44 @@ export class WalnutSim {
           k.body.angularVelocity.set(Math.sin(t) * w, Math.cos(t) * w, 0);
         }
       }
+      if (d.type === "slide" && d.params.mode === MODE_GATE) {
+        // 摆动挡板：用 tanh 整形的方波，让挡板在 A/B 两侧各停留约半周期、
+        // 换向时快速扫过，而不是正弦那样持续扫动（后者会把途径的料整片推走）。
+        // 相位 = A·tanh(k·sin(ωt))，角速度取解析导数。
+        const t = (d.params.incline * Math.PI) / 180;
+        const A = (this.gateSwingDeg * Math.PI) / 180;
+        const omega = 2 * Math.PI * this.gateSpeedHz;
+        const k = 4;
+        const sh = Math.tanh(k * Math.sin(omega * this.time));
+        this.gatePhase = A * sh;
+        const wd = A * k * omega * Math.cos(omega * this.time) * (1 - sh * sh);
+        for (const kk of built.kinematics) {
+          kk.body.angularVelocity.set(Math.sin(t) * wd, Math.cos(t) * wd, 0);
+        }
+      }
+      if (d.type === "slide" && d.params.mode === MODE_TWIN) {
+        // 双闸门交替：两块闸板相位差 180°。tanh 方波让开/关各停留半周期，
+        // 抬起时放行、落下时封堵，强制料流在 A/B 之间交替。
+        // 闸板沿滑道法向升降，位移由 home 与行程算出，速度取位移的解析导数。
+        const wdt = (d.params.incline * Math.PI) / 180;
+        const omega = 2 * Math.PI * this.gateSpeedHz;
+        const k = 4;
+        const sh = Math.tanh(k * Math.sin(omega * this.time));
+        const dsh = k * omega * Math.cos(omega * this.time) * (1 - sh * sh);
+        for (const kk of built.kinematics) {
+          const sgn = kk.dir ?? 1;
+          const up = (1 + sgn * sh) / 2; // 1=抬起放行，0=落到底封堵
+          const dy = -TWIN_TRAVEL * (1 - up);
+          // 沿滑道法向偏移：局部 y 对应世界 (sin(t), cos(t))
+          kk.body.position.set(
+            kk.home.x + dy * Math.sin(wdt),
+            kk.home.y + dy * Math.cos(wdt),
+            kk.home.z,
+          );
+          const vdy = (TWIN_TRAVEL * sgn * dsh) / 2;
+          kk.body.velocity.set(vdy * Math.sin(wdt), vdy * Math.cos(wdt), 0);
+        }
+      }
       if (d.type === "bowl") {
         // 盘底按 10Hz 正弦上下振动，同时按随机间隔生成核桃。
         const vy = d.params.vibAmp * Math.sin(2 * Math.PI * VIB_FREQ * this.time);
@@ -850,7 +1016,12 @@ export class WalnutSim {
       const built = this.built.get(d.id);
       if (!built) continue;
       // 运动学刚体只负责输出速度/角速度，位置和凸轮姿态每步显式锁回。
-      for (const k of built.kinematics) k.body.position.copy(k.home);
+      // 双闸门的 y 位置由驱动按相位设置，不能锁回 home，只锁回朝向。
+      if (d.type === "slide" && d.params.mode === MODE_TWIN) {
+        for (const k of built.kinematics) k.body.quaternion.copy(slideQuat(d));
+      } else {
+        for (const k of built.kinematics) k.body.position.copy(k.home);
+      }
       if (d.type === "slide" && d.params.mode === MODE_CAM) {
         for (const k of built.kinematics) {
           const ya = new CANNON.Quaternion();
@@ -858,6 +1029,13 @@ export class WalnutSim {
             new CANNON.Vec3(0, 1, 0),
             this.camPhase * (k.dir ?? 1),
           );
+          k.body.quaternion.copy(slideQuat(d).mult(ya));
+        }
+      }
+      if (d.type === "slide" && d.params.mode === MODE_GATE) {
+        for (const k of built.kinematics) {
+          const ya = new CANNON.Quaternion();
+          ya.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), this.gatePhase);
           k.body.quaternion.copy(slideQuat(d).mult(ya));
         }
       }
@@ -982,6 +1160,9 @@ export class WalnutSim {
         this.baffleShiftM,
         this.railInsetM,
         this.railOutsetM,
+        this.gateLengthM,
+        this.gateThickM,
+        this.gateShiftM,
       ),
     );
   }

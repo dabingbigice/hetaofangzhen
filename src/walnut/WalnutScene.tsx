@@ -12,9 +12,22 @@ import {
   baffleMountS,
   camGeometry,
   camMountS,
+  GATE_HEIGHT,
+  gateMountS,
+  ELLIPSE_HEIGHT,
+  ELLIPSE_LEN_SCALE,
+  ELLIPSE_R,
+  ellipseMountS,
   MODE_CAM,
+  MODE_ELLIPSE,
+  MODE_GATE,
+  MODE_WEDGE,
   outRailGeometry,
   slideSolidGeometry,
+  WEDGE_HEIGHT,
+  WEDGE_LEN_SCALE,
+  WEDGE_RADIUS,
+  wedgeMountS,
 } from "./devices";
 
 // 物理固定步长：每秒 60 步，保证不同屏幕刷新率下运动速度一致。
@@ -87,6 +100,8 @@ function DeviceMesh({
   const camRootRef = useRef<THREE.Group>(null);
   const camBaseRef = useRef<THREE.Group>(null);
   const baffleRef = useRef<THREE.Group>(null);
+  // 摆动挡板：绕铰接轴跟随 sim.gatePhase 摆动，纵向位置跟随 gateShift。
+  const gateRef = useRef<THREE.Group>(null);
   // 出料带带面：宽度与中心随内外护栏偏移同步调整（渲染与碰撞保持一致）。
   const beltRef = useRef<THREE.Mesh>(null);
   // 凸轮、固定圆柱与底座环每帧直接取仿真的纵向位移，拖动滑杆后立即贴着斜面跟随；
@@ -101,6 +116,10 @@ function DeviceMesh({
     if (camRootRef.current) camRootRef.current.position.x = cx;
     if (camBaseRef.current) camBaseRef.current.position.x = sim.mode() === MODE_CAM ? cx : bx;
     if (baffleRef.current) baffleRef.current.position.x = bx;
+    if (gateRef.current) {
+      gateRef.current.position.x = gateMountS(sim.gateShiftM);
+      gateRef.current.rotation.y = sim.gatePhase;
+    }
     // 出料带带面随护栏偏移同步调宽度与中心：scale.z 缩放出新宽度，position.z 平移中心。
     if (beltRef.current) {
       const w = p.obs ? p.width + sim.railInsetM + sim.railOutsetM : p.width;
@@ -115,6 +134,20 @@ function DeviceMesh({
     () => camGeometry(sim.camThicknessM, sim.camProfile),
     [sim.camVersion, sim.camProfile, sim.camThicknessM],
   );
+  // 菱形分流器网格：与物理碰撞体用同一套顶点变换（先绕 Y 转 45° 成菱形，再沿 x 拉长）。
+  const wedgeGeo = useMemo(() => {
+    const g = new THREE.CylinderGeometry(WEDGE_RADIUS, WEDGE_RADIUS, WEDGE_HEIGHT, 4);
+    g.rotateY(Math.PI / 4);
+    g.scale(WEDGE_LEN_SCALE, 1, 1);
+    return g;
+  }, []);
+  // 椭圆分流器网格：与碰撞体同一套顶点变换（圆柱拉长成椭圆）。
+  const ellipseGeo = useMemo(() => {
+    const g = new THREE.CylinderGeometry(ELLIPSE_R, ELLIPSE_R, ELLIPSE_HEIGHT, 28);
+    g.scale(ELLIPSE_LEN_SCALE, 1, 1);
+    return g;
+  }, []);
+
   // 只有影响滑道形状的参数变化时才重建几何，避免拖动无关控件时重复计算。
   const slideGeo = useMemo(
     () => slideSolidGeometry(p),
@@ -254,6 +287,45 @@ function DeviceMesh({
                 </group>
                 <mesh position={[0, camPostH / 2 - 0.005, 0]}>
                   <cylinderGeometry args={[0.014, 0.014, camPostH, 16]} />
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
+            ) : p.mode === MODE_GATE ? (
+              // 摆动挡板（道岔式）：铰接端在滑道中心线，向 +z 伸出，绕铰接轴左右摆动，
+              // 末端扫过 A/B 两侧交替放行；几何与碰撞体共用 gateLength/gateThick。
+              <group ref={gateRef} position={[gateMountS(sim.gateShiftM), 0, 0]}>
+                <mesh
+                  position={[sim.gateLengthM / 2, GATE_HEIGHT / 2 - 0.006, 0]}
+                  castShadow
+                >
+                  <boxGeometry args={[sim.gateLengthM, GATE_HEIGHT, sim.gateThickM]} />
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+                {/* 铰接轴：立在小圆盘中心，挡板绕它转动。 */}
+                <mesh position={[0, GATE_HEIGHT / 2, 0]}>
+                  <cylinderGeometry args={[0.01, 0.01, GATE_HEIGHT, 16]} />
+                  <meshStandardMaterial color="#22262b" roughness={0.8} />
+                </mesh>
+              </group>
+            ) : p.mode === MODE_WEDGE ? (
+              // 菱形分流器：前尖后尖的流线型静态导流柱，平滑劈开料流。
+              <group position={[wedgeMountS(sim.baffleShiftM), 0, 0]}>
+                <mesh
+                  geometry={wedgeGeo}
+                  position={[0, WEDGE_HEIGHT / 2 - 0.006, 0]}
+                  castShadow
+                >
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
+            ) : p.mode === MODE_ELLIPSE ? (
+              // 椭圆分流器：与最优圆柱同横向尺寸、沿滑道拉长的流线型静态导流柱。
+              <group position={[ellipseMountS(sim.baffleShiftM), 0, 0]}>
+                <mesh
+                  geometry={ellipseGeo}
+                  position={[0, ELLIPSE_HEIGHT / 2 - 0.006, 0]}
+                  castShadow
+                >
                   <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
                 </mesh>
               </group>

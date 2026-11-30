@@ -37,6 +37,18 @@ export const DEVICE_LABEL: Record<DeviceType, string> = {
 
 export const MODE_CAM = 0;
 export const MODE_PADDLE = 1;
+// 摆动挡板（道岔式）：一端铰接在滑道中心线，另一端横跨滑道左右摆动，交替放行 A/B。
+export const MODE_GATE = 2;
+// 菱形分流器（流线型静态）：前尖后尖的菱形截面柱，把料流平滑劈开，
+// 相比圆柱没有圆柱绕流的尾涡与回弹，理论上紧密出料更少。
+export const MODE_WEDGE = 3;
+// 双闸门交替：A/B 两条腿槽入口各一块升降闸板，交替抬起/落下，强制交替放行。
+export const MODE_TWIN = 4;
+// 椭圆分流器：把最优圆柱沿滑道方向拉长成椭圆，迎流更平缓、尾流更短。
+export const MODE_ELLIPSE = 5;
+export const ELLIPSE_R = 0.07;
+export const ELLIPSE_LEN_SCALE = 1.9;
+export const ELLIPSE_HEIGHT = 0.08;
 export const BELT_TOP = 0.2;
 // 固定圆柱（挡销）的默认安装位（滑道局部纵向，m）；实际位置 = CAM_S + 位移。
 export const CAM_S = 0.35;
@@ -54,6 +66,57 @@ export const BAFFLE_SHIFT_MAX = 0.2;
 // 圆柱在滑道局部纵向的安装坐标：渲染与碰撞都从这里取。
 export function baffleMountS(shift = 0): number {
   return CAM_S + shift;
+}
+
+// 摆动挡板（道岔式）参数。挡板一端铰接在滑道中心线，另一端沿横向伸出，
+// 绕铰接轴（滑道法向）左右摆动，把来料交替导向 A/B 两条腿槽。
+// 相比凸轮：挡板是平面导流而非凸出型线推挤，接触更平滑、不易把两粒一起弹走。
+export const GATE_LENGTH_DEFAULT = 0.1;
+export const GATE_LENGTH_MIN = 0.05;
+export const GATE_LENGTH_MAX = 0.2;
+export const GATE_THICK_DEFAULT = 0.012;
+export const GATE_THICK_MIN = 0.006;
+export const GATE_THICK_MAX = 0.03;
+export const GATE_HEIGHT = 0.08;
+// 摆动参数：单边幅度（度）与摆动频率（Hz），由 WalnutSim 驱动。
+export const GATE_SWING_DEFAULT = 35;
+export const GATE_SWING_MIN = 10;
+export const GATE_SWING_MAX = 70;
+export const GATE_SPEED_DEFAULT = 1.2;
+export const GATE_SPEED_MIN = 0.3;
+export const GATE_SPEED_MAX = 3.0;
+
+// 挡板铰接点略在凸轮/圆柱安装位上游，让挡板伸出后正好覆盖分叉口。
+export function gateMountS(shift = 0): number {
+  return CAM_S - 0.035 + shift;
+}
+
+// 菱形分流器：截面为菱形（长轴沿滑道、短轴横向），前尖劈开料流、后尖收尾。
+// 半短轴、长轴拉伸倍数、高度都是常量；安装位复用固定圆柱的位移。
+export const WEDGE_RADIUS = 0.035;
+export const WEDGE_LEN_SCALE = 1.9;
+export const WEDGE_HEIGHT = 0.08;
+// 分流器沿斜面的纵向位移（m）：复用 baffleShift 的语义与范围。
+export function wedgeMountS(shift = 0): number {
+  return baffleMountS(shift);
+}
+
+// 双闸门交替机构：两条腿槽入口各一块闸板，上下升降。
+// 闸板落下（y=滑道面）时封住该通道，抬起（y=行程高度）时放行。
+// 两块闸板相位差 180°，强制料流在 A/B 之间交替。
+export const TWIN_TRAVEL = 0.085; // 抬起行程（m），须大于料高
+export const TWIN_W = 0.2; // 闸板横向宽度（m）
+export const TWIN_H = 0.075; // 闸板高度（m）
+export const TWIN_T = 0.012; // 闸板厚度（m）
+export const TWIN_Z = 0.12; // 闸板中心距滑道中心线的横向距离（m）
+// 闸门安装位：分叉口稍下游，让闸板正对两条腿槽入口。
+export function twinMountS(shift = 0): number {
+  return CAM_S + 0.005 + shift;
+}
+
+// 椭圆分流器安装位：与固定圆柱一致。
+export function ellipseMountS(shift = 0): number {
+  return baffleMountS(shift);
 }
 
 // 出料带护栏的横向偏移（m）：四条护栏分成内外两组对称调整。
@@ -599,6 +662,9 @@ export function buildDevice(
   baffleShift: number = BAFFLE_SHIFT_DEFAULT,
   railInset: number = RAIL_INSET_DEFAULT,
   railOutset: number = RAIL_OUTSET_DEFAULT,
+  gateLength: number = GATE_LENGTH_DEFAULT,
+  gateThick: number = GATE_THICK_DEFAULT,
+  gateShift: number = 0,
 ): BuiltDevice {
   const bodies: CANNON.Body[] = [];
   const kinematics: BuiltDevice["kinematics"] = [];
@@ -725,7 +791,6 @@ export function buildDevice(
       bodies.push(solid);
       geo.dispose();
       if (p.mode === MODE_PADDLE) {
-        // 固定圆柱模式：立在滑道上的圆形挡销，静止刚体；直径与安装位可调，高度固定。
         // 用 Trimesh（与凸轮同一做法）保证球体-网格碰撞和滑道其余部分一致、可靠。
         const r = baffleDiameter / 2;
         const g = new THREE.CylinderGeometry(r, r, BAFFLE_HEIGHT, 32);
@@ -744,6 +809,104 @@ export function buildDevice(
         baffle.quaternion.copy(q);
         world.addBody(baffle);
         bodies.push(baffle);
+        g.dispose();
+      } else if (p.mode === MODE_GATE) {
+        // 摆动挡板（道岔式）：一端铰接在滑道中心线，沿下游（+x）伸出，
+        // 绕铰接轴（滑道法向）左右摆动 ±gateSwing，末端扫过 A/B 两侧交替放行。
+        // 几何原点即铰接端，向 +x 延伸；底面埋入滑道 6 mm，防止核桃从脚下钻过。
+        const g = new THREE.BoxGeometry(gateLength, GATE_HEIGHT, gateThick);
+        g.translate(gateLength / 2, GATE_HEIGHT / 2 - 0.006, 0);
+        const gpa = g.attributes.position as THREE.BufferAttribute;
+        const gverts = Array.from(gpa.array as Float32Array);
+        const gidx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) gidx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < gpa.count; i++) gidx.push(i);
+        }
+        const gate = new CANNON.Body({
+          mass: 0,
+          type: CANNON.Body.KINEMATIC,
+          material: mats.rail,
+        });
+        gate.addShape(new CANNON.Trimesh(gverts, gidx));
+        gate.position.copy(slidePoint(d, gateMountS(gateShift), 0, 0));
+        gate.quaternion.copy(q);
+        world.addBody(gate);
+        bodies.push(gate);
+        kinematics.push({ body: gate, home: gate.position.clone() });
+        g.dispose();
+      } else if (p.mode === MODE_WEDGE) {
+        // 菱形分流器：4 边柱转 45° 得菱形截面，再沿滑道方向拉长成前尖后尖的水滴状，
+        // 把料流平滑劈向两侧，减少圆柱绕流的回弹与尾涡。
+        const g = new THREE.CylinderGeometry(WEDGE_RADIUS, WEDGE_RADIUS, WEDGE_HEIGHT, 4);
+        g.rotateY(Math.PI / 4);
+        g.scale(WEDGE_LEN_SCALE, 1, 1);
+        const wpa = g.attributes.position as THREE.BufferAttribute;
+        const wverts = Array.from(wpa.array as Float32Array);
+        const widx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) widx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < wpa.count; i++) widx.push(i);
+        }
+        const wedge = new CANNON.Body({ mass: 0, material: mats.rail });
+        wedge.addShape(new CANNON.Trimesh(wverts, widx));
+        wedge.position.copy(
+          slidePoint(d, wedgeMountS(baffleShift), WEDGE_HEIGHT / 2 - 0.006, 0),
+        );
+        wedge.quaternion.copy(q);
+        world.addBody(wedge);
+        bodies.push(wedge);
+        g.dispose();
+      } else if (p.mode === MODE_TWIN) {
+        // 双闸门：两块升降闸板分别位于 A/B 腿槽入口（z = ±TWIN_Z）。
+        // home 取抬起位置，驱动层按相位把 y 拉低实现"落下封堵"。
+        for (const side of [1, -1]) {
+          const g = new THREE.BoxGeometry(TWIN_W, TWIN_H, TWIN_T);
+          g.translate(0, TWIN_H / 2, 0);
+          const tpa = g.attributes.position as THREE.BufferAttribute;
+          const tverts = Array.from(tpa.array as Float32Array);
+          const tidx: number[] = [];
+          if (g.index) {
+            for (let i = 0; i < g.index.count; i++) tidx.push(g.index.getX(i));
+          } else {
+            for (let i = 0; i < tpa.count; i++) tidx.push(i);
+          }
+          const body = new CANNON.Body({
+            mass: 0,
+            type: CANNON.Body.KINEMATIC,
+            material: mats.rail,
+          });
+          body.addShape(new CANNON.Trimesh(tverts, tidx));
+          body.position.copy(slidePoint(d, twinMountS(0), TWIN_TRAVEL, side * TWIN_Z));
+          body.quaternion.copy(q);
+          world.addBody(body);
+          bodies.push(body);
+          kinematics.push({ body, home: body.position.clone(), dir: side });
+          g.dispose();
+        }
+      } else if (p.mode === MODE_ELLIPSE) {
+        // 椭圆分流器：与最优圆柱同横向尺寸（直径 14cm），沿滑道方向拉长 1.7 倍成椭圆，
+        // 迎流前缘更平缓、尾流更短，减少圆柱绕流的回弹与尾涡。
+        const g = new THREE.CylinderGeometry(ELLIPSE_R, ELLIPSE_R, ELLIPSE_HEIGHT, 28);
+        g.scale(ELLIPSE_LEN_SCALE, 1, 1);
+        const epa = g.attributes.position as THREE.BufferAttribute;
+        const everts = Array.from(epa.array as Float32Array);
+        const eidx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) eidx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < epa.count; i++) eidx.push(i);
+        }
+        const ell = new CANNON.Body({ mass: 0, material: mats.rail });
+        ell.addShape(new CANNON.Trimesh(everts, eidx));
+        ell.position.copy(
+          slidePoint(d, ellipseMountS(baffleShift), ELLIPSE_HEIGHT / 2 - 0.006, 0),
+        );
+        ell.quaternion.copy(q);
+        world.addBody(ell);
+        bodies.push(ell);
         g.dispose();
       } else {
         // 凸轮模式：当前型线与厚度作为运动学 Trimesh，由 WalnutSim 设置摆动相位/角速度。

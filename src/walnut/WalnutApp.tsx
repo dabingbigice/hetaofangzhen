@@ -22,9 +22,20 @@ import {
   circularCamProfile,
   DEFAULT_CAM_PROFILE,
   DIM_FIELDS,
+  GATE_LENGTH_MAX,
+  GATE_LENGTH_MIN,
+  GATE_SPEED_MAX,
+  GATE_SPEED_MIN,
+  GATE_SWING_MAX,
+  GATE_SWING_MIN,
+  GATE_THICK_MAX,
+  GATE_THICK_MIN,
   mirrorCamProfile,
   MODE_CAM,
+  MODE_ELLIPSE,
+  MODE_GATE,
   MODE_PADDLE,
+  MODE_WEDGE,
   parseCamProfile,
   RAIL_INSET_MAX,
   RAIL_INSET_MIN,
@@ -180,6 +191,12 @@ export function WalnutApp() {
   const [camShift, setCamShiftState] = useState(sim.camShift());
   const [baffleDia, setBaffleDia] = useState(sim.baffleDiameter());
   const [baffleShift, setBaffleShift] = useState(sim.baffleShift());
+  // 摆动挡板：摆幅、摆频、长度、厚度、位移。
+  const [gateSwingV, setGateSwingV] = useState(sim.gateSwing());
+  const [gateSpeedV, setGateSpeedV] = useState(sim.gateSpeed());
+  const [gateLen, setGateLen] = useState(sim.gateLength());
+  const [gateThickV, setGateThickV] = useState(sim.gateThick());
+  const [gateShiftV, setGateShiftV] = useState(sim.gateShift());
   const [railInset, setRailInset] = useState(sim.railInset());
   const [railOutset, setRailOutset] = useState(sim.railOutset());
   const [tightThreshold, setTightThreshold] = useState(sim.tightThreshold());
@@ -221,6 +238,11 @@ export function WalnutApp() {
     setCamShiftState(sim.camShift());
     setBaffleDia(sim.baffleDiameter());
     setBaffleShift(sim.baffleShift());
+    setGateSwingV(sim.gateSwing());
+    setGateSpeedV(sim.gateSpeed());
+    setGateLen(sim.gateLength());
+    setGateThickV(sim.gateThick());
+    setGateShiftV(sim.gateShift());
     setRailInset(sim.railInset());
     setRailOutset(sim.railOutset());
     setTightThreshold(sim.tightThreshold());
@@ -318,6 +340,36 @@ export function WalnutApp() {
               }}
             >
               固定圆柱
+            </button>
+            <button
+              className={`btn${mode === MODE_GATE ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_GATE);
+                setMode(MODE_GATE);
+                refresh();
+              }}
+            >
+              摆动挡板
+            </button>
+            <button
+              className={`btn${mode === MODE_WEDGE ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_WEDGE);
+                setMode(MODE_WEDGE);
+                refresh();
+              }}
+            >
+              菱形分流器
+            </button>
+            <button
+              className={`btn${mode === MODE_ELLIPSE ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_ELLIPSE);
+                setMode(MODE_ELLIPSE);
+                refresh();
+              }}
+            >
+              椭圆分流器
             </button>
           </div>
           {mode === MODE_CAM ? (
@@ -451,6 +503,101 @@ export function WalnutApp() {
               </div>
               </details>
             </>
+          ) : mode === MODE_GATE ? (
+            // 摆动挡板（道岔式）：一端铰接在滑道中心线，另一端横跨滑道左右摆动，
+            // 交替放行 A/B。长度/厚度改变几何需重建，摆幅/摆频只改运动学。
+            <div className="param-grid">
+              <label className="slider">
+                <span className="slider-label">
+                  挡板长度 <b>{Math.round(gateLen * 100)}</b> cm
+                </span>
+                <input
+                  type="range"
+                  min={GATE_LENGTH_MIN}
+                  max={GATE_LENGTH_MAX}
+                  step={0.005}
+                  value={gateLen}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setGateLength(v);
+                    setGateLen(sim.gateLength());
+                    refresh();
+                  }}
+                />
+              </label>
+              <label className="slider">
+                <span className="slider-label">
+                  挡板厚度 <b>{Math.round(gateThickV * 1000)}</b> mm
+                </span>
+                <input
+                  type="range"
+                  min={GATE_THICK_MIN}
+                  max={GATE_THICK_MAX}
+                  step={0.002}
+                  value={gateThickV}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setGateThick(v);
+                    setGateThickV(sim.gateThick());
+                    refresh();
+                  }}
+                />
+              </label>
+              <label className="slider">
+                <span className="slider-label">
+                  摆动幅度 <b>±{Math.round(gateSwingV)}</b> °
+                </span>
+                <input
+                  type="range"
+                  min={GATE_SWING_MIN}
+                  max={GATE_SWING_MAX}
+                  step={1}
+                  value={gateSwingV}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setGateSwing(v);
+                    setGateSwingV(v);
+                    refresh();
+                  }}
+                />
+              </label>
+              <label className="slider">
+                <span className="slider-label">
+                  摆动频率 <b>{gateSpeedV.toFixed(2)}</b> Hz
+                </span>
+                <input
+                  type="range"
+                  min={GATE_SPEED_MIN}
+                  max={GATE_SPEED_MAX}
+                  step={0.05}
+                  value={gateSpeedV}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setGateSpeed(v);
+                    setGateSpeedV(v);
+                    refresh();
+                  }}
+                />
+              </label>
+              <label className="slider wide">
+                <span className="slider-label">
+                  挡板前后位置 <b>{gateShiftV > 0 ? "+" : ""}{Math.round(gateShiftV * 100)}</b> cm（+ 下游）
+                </span>
+                <input
+                  type="range"
+                  min={CAM_SHIFT_MIN}
+                  max={CAM_SHIFT_MAX}
+                  step={0.005}
+                  value={gateShiftV}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    sim.setGateShift(v);
+                    setGateShiftV(sim.gateShift());
+                    refresh();
+                  }}
+                />
+              </label>
+            </div>
           ) : (
             <>
               {/* 圆柱直径：改动会重建渲染网格与 Cannon 碰撞体。 */}
