@@ -33,8 +33,10 @@ import {
   GATE_THICK_MIN,
   TWIN_TRAVEL,
   legEnds,
+  MODE_AIRFOIL,
   MODE_CAM,
   MODE_ELLIPSE,
+  MODE_FISH,
   MODE_GATE,
   MODE_PADDLE,
   MODE_TWIN,
@@ -207,7 +209,11 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
               ? MODE_TWIN
               : r.mode === MODE_ELLIPSE
                 ? MODE_ELLIPSE
-                : MODE_CAM,
+                : r.mode === MODE_AIRFOIL
+                  ? MODE_AIRFOIL
+                  : r.mode === MODE_FISH
+                    ? MODE_FISH
+                    : MODE_CAM,
     angle: n.angle,
     camSpeed: n.camSpeed,
     camSwing: n.camSwing,
@@ -486,7 +492,11 @@ export class WalnutSim {
               ? MODE_TWIN
               : mode === MODE_ELLIPSE
                 ? MODE_ELLIPSE
-                : MODE_CAM;
+                : mode === MODE_AIRFOIL
+                  ? MODE_AIRFOIL
+                  : mode === MODE_FISH
+                    ? MODE_FISH
+                    : MODE_CAM;
     this.rebuild(d.id);
   }
 

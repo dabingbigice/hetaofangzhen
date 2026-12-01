@@ -31,8 +31,10 @@ import {
   GATE_THICK_MAX,
   GATE_THICK_MIN,
   mirrorCamProfile,
+  MODE_AIRFOIL,
   MODE_CAM,
   MODE_ELLIPSE,
+  MODE_FISH,
   MODE_GATE,
   MODE_PADDLE,
   MODE_WEDGE,
@@ -370,6 +372,26 @@ export function WalnutApp() {
               }}
             >
               椭圆分流器
+            </button>
+            <button
+              className={`btn${mode === MODE_AIRFOIL ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_AIRFOIL);
+                setMode(MODE_AIRFOIL);
+                refresh();
+              }}
+            >
+              水滴翼型
+            </button>
+            <button
+              className={`btn${mode === MODE_FISH ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_FISH);
+                setMode(MODE_FISH);
+                refresh();
+              }}
+            >
+              鱼嘴形
             </button>
           </div>
           {mode === MODE_CAM ? (

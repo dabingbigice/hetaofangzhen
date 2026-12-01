@@ -7,19 +7,29 @@ import { MAX_WALNUTS, type WalnutSim } from "./WalnutSim";
 import { makeWalnutGeometry, WALNUT_KINDS, type WalnutKind } from "./geometry";
 import type { DeviceState } from "./devices";
 import {
+  AIRFOIL_HEIGHT,
+  AIRFOIL_L,
+  AIRFOIL_R,
+  airfoilMountS,
   BAFFLE_HEIGHT,
   BELT_TOP,
   baffleMountS,
   camGeometry,
   camMountS,
-  GATE_HEIGHT,
-  gateMountS,
   ELLIPSE_HEIGHT,
   ELLIPSE_LEN_SCALE,
   ELLIPSE_R,
   ellipseMountS,
+  FISH_HEIGHT,
+  FISH_L,
+  FISH_R,
+  fishMountS,
+  GATE_HEIGHT,
+  gateMountS,
+  MODE_AIRFOIL,
   MODE_CAM,
   MODE_ELLIPSE,
+  MODE_FISH,
   MODE_GATE,
   MODE_WEDGE,
   outRailGeometry,
@@ -145,6 +155,41 @@ function DeviceMesh({
   const ellipseGeo = useMemo(() => {
     const g = new THREE.CylinderGeometry(ELLIPSE_R, ELLIPSE_R, ELLIPSE_HEIGHT, 28);
     g.scale(ELLIPSE_LEN_SCALE, 1, 1);
+    return g;
+  }, []);
+  // 水滴翼型 / 鱼嘴形网格：与碰撞体使用完全相同的 Shape 描点与挤出参数。
+  const airfoilGeo = useMemo(() => {
+    const R = AIRFOIL_R;
+    const L = AIRFOIL_L;
+    const x0 = -L / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(x0, R);
+    shape.absarc(x0, 0, R, Math.PI / 2, -Math.PI / 2, false);
+    shape.quadraticCurveTo(L * 0.1, -R * 0.55, L / 2, 0);
+    shape.quadraticCurveTo(L * 0.1, R * 0.55, x0, R);
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth: AIRFOIL_HEIGHT,
+      bevelEnabled: false,
+      curveSegments: 20,
+    });
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
+  const fishGeo = useMemo(() => {
+    const R = FISH_R;
+    const L = FISH_L;
+    const x1 = L / 2 - R;
+    const shape = new THREE.Shape();
+    shape.moveTo(-L / 2, 0);
+    shape.quadraticCurveTo(0, -R * 0.95, x1, -R);
+    shape.absarc(x1, 0, R, -Math.PI / 2, Math.PI / 2, false);
+    shape.quadraticCurveTo(0, R * 0.95, -L / 2, 0);
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth: FISH_HEIGHT,
+      bevelEnabled: false,
+      curveSegments: 20,
+    });
+    g.rotateX(-Math.PI / 2);
     return g;
   }, []);
 
@@ -324,6 +369,23 @@ function DeviceMesh({
                 <mesh
                   geometry={ellipseGeo}
                   position={[0, ELLIPSE_HEIGHT / 2 - 0.006, 0]}
+                  castShadow
+                >
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
+            ) : p.mode === MODE_AIRFOIL || p.mode === MODE_FISH ? (
+              // 仿生流线型分流器：水滴翼型（前圆后尖）与鱼嘴形（前尖后圆）。
+              <group
+                position={[
+                  (p.mode === MODE_AIRFOIL ? airfoilMountS : fishMountS)(sim.baffleShiftM),
+                  0,
+                  0,
+                ]}
+              >
+                <mesh
+                  geometry={p.mode === MODE_AIRFOIL ? airfoilGeo : fishGeo}
+                  position={[0, -0.006, 0]}
                   castShadow
                 >
                   <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />

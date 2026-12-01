@@ -49,6 +49,18 @@ export const MODE_ELLIPSE = 5;
 export const ELLIPSE_R = 0.07;
 export const ELLIPSE_LEN_SCALE = 1.9;
 export const ELLIPSE_HEIGHT = 0.08;
+// 水滴翼型分流器（仿生：鱼体/水滴/翼型截面）：前缘为半圆、后缘收敛成尖尾，
+// 迎流平滑、尾流短，参考低阻流线型与 NACA 对称翼型的厚度分布思路。
+export const MODE_AIRFOIL = 6;
+export const AIRFOIL_R = 0.07;
+export const AIRFOIL_L = 0.15;
+export const AIRFOIL_HEIGHT = 0.08;
+// 鱼嘴形分流器（仿生：都江堰鱼嘴/鱼头）：前缘劈尖分水、后部圆钝导流，
+// 与水滴形相反的前尖后圆组合，用于对比"哪种迎流方式更适合颗粒流"。
+export const MODE_FISH = 7;
+export const FISH_R = 0.07;
+export const FISH_L = 0.15;
+export const FISH_HEIGHT = 0.08;
 export const BELT_TOP = 0.2;
 // 固定圆柱（挡销）的默认安装位（滑道局部纵向，m）；实际位置 = CAM_S + 位移。
 export const CAM_S = 0.35;
@@ -116,6 +128,15 @@ export function twinMountS(shift = 0): number {
 
 // 椭圆分流器安装位：与固定圆柱一致。
 export function ellipseMountS(shift = 0): number {
+  return baffleMountS(shift);
+}
+
+// 水滴翼型 / 鱼嘴形分流器安装位：与固定圆柱一致（中心对齐）。
+export function airfoilMountS(shift = 0): number {
+  return baffleMountS(shift);
+}
+
+export function fishMountS(shift = 0): number {
   return baffleMountS(shift);
 }
 
@@ -907,6 +928,51 @@ export function buildDevice(
         ell.quaternion.copy(q);
         world.addBody(ell);
         bodies.push(ell);
+        g.dispose();
+      } else if (p.mode === MODE_AIRFOIL || p.mode === MODE_FISH) {
+        // 仿生流线型分流器：Shape 描出截面后沿法向挤出。
+        // 水滴翼型：前缘半圆（凸向上游）+ 后缘收敛成尖尾；
+        // 鱼嘴形：前缘劈尖 + 后部圆钝，作为"前圆后尖"的对照。
+        const R = p.mode === MODE_AIRFOIL ? AIRFOIL_R : FISH_R;
+        const L = p.mode === MODE_AIRFOIL ? AIRFOIL_L : FISH_L;
+        const H = p.mode === MODE_AIRFOIL ? AIRFOIL_HEIGHT : FISH_HEIGHT;
+        const shape = new THREE.Shape();
+        if (p.mode === MODE_AIRFOIL) {
+          const x0 = -L / 2;
+          shape.moveTo(x0, R);
+          shape.absarc(x0, 0, R, Math.PI / 2, -Math.PI / 2, false);
+          shape.quadraticCurveTo(L * 0.1, -R * 0.55, L / 2, 0);
+          shape.quadraticCurveTo(L * 0.1, R * 0.55, x0, R);
+        } else {
+          const x1 = L / 2 - R;
+          shape.moveTo(-L / 2, 0);
+          shape.quadraticCurveTo(0, -R * 0.95, x1, -R);
+          shape.absarc(x1, 0, R, -Math.PI / 2, Math.PI / 2, false);
+          shape.quadraticCurveTo(0, R * 0.95, -L / 2, 0);
+        }
+        const g = new THREE.ExtrudeGeometry(shape, {
+          depth: H,
+          bevelEnabled: false,
+          curveSegments: 20,
+        });
+        // 挤出沿 +z，转到"截面在滑道平面、高度沿法向"：rotateX(-90°) 把 z→y、y→-z。
+        g.rotateX(-Math.PI / 2);
+        const fpa = g.attributes.position as THREE.BufferAttribute;
+        const fverts = Array.from(fpa.array as Float32Array);
+        const fidx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) fidx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < fpa.count; i++) fidx.push(i);
+        }
+        const fin = new CANNON.Body({ mass: 0, material: mats.rail });
+        fin.addShape(new CANNON.Trimesh(fverts, fidx));
+        const mount =
+          p.mode === MODE_AIRFOIL ? airfoilMountS(baffleShift) : fishMountS(baffleShift);
+        fin.position.copy(slidePoint(d, mount, -0.006, 0));
+        fin.quaternion.copy(q);
+        world.addBody(fin);
+        bodies.push(fin);
         g.dispose();
       } else {
         // 凸轮模式：当前型线与厚度作为运动学 Trimesh，由 WalnutSim 设置摆动相位/角速度。
