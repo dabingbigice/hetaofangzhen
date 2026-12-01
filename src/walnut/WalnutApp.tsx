@@ -36,6 +36,7 @@ import {
   MODE_ELLIPSE,
   MODE_FISH,
   MODE_GATE,
+  MODE_TWINPOST,
   MODE_PADDLE,
   MODE_WEDGE,
   parseCamProfile,
@@ -392,6 +393,16 @@ export function WalnutApp() {
               }}
             >
               鱼嘴形
+            </button>
+            <button
+              className={`btn${mode === MODE_TWINPOST ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_TWINPOST);
+                setMode(MODE_TWINPOST);
+                refresh();
+              }}
+            >
+              双圆柱
             </button>
           </div>
           {mode === MODE_CAM ? (

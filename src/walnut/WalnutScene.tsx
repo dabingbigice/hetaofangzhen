@@ -31,8 +31,12 @@ import {
   MODE_ELLIPSE,
   MODE_FISH,
   MODE_GATE,
+  MODE_TWINPOST,
   MODE_WEDGE,
   outRailGeometry,
+  POST1_RATIO,
+  post1MountS,
+  post2MountS,
   slideSolidGeometry,
   WEDGE_HEIGHT,
   WEDGE_LEN_SCALE,
@@ -391,6 +395,31 @@ function DeviceMesh({
                   <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
                 </mesh>
               </group>
+            ) : p.mode === MODE_TWINPOST ? (
+              // 双圆柱串联：上游小圆柱（制造尾流缓冲区）+ 下游大圆柱（分叉口二次稀释）。
+              <>
+                <group position={[post1MountS(sim.baffleShiftM, sim.postGapM), 0, 0]}>
+                  <mesh position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]} castShadow>
+                    <cylinderGeometry
+                      args={[
+                        (sim.baffleDiameterM * POST1_RATIO) / 2,
+                        (sim.baffleDiameterM * POST1_RATIO) / 2,
+                        BAFFLE_HEIGHT,
+                        32,
+                      ]}
+                    />
+                    <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                  </mesh>
+                </group>
+                <group position={[post2MountS(sim.baffleShiftM), 0, 0]}>
+                  <mesh position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]} castShadow>
+                    <cylinderGeometry
+                      args={[sim.baffleDiameterM / 2, sim.baffleDiameterM / 2, BAFFLE_HEIGHT, 32]}
+                    />
+                    <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                  </mesh>
+                </group>
+              </>
             ) : (
               // 固定圆柱模式：立在滑道上的圆形挡销，直径与安装位和碰撞体共用同一份参数。
               <group ref={baffleRef} position={[baffleX, 0, 0]}>

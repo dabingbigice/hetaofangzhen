@@ -20,6 +20,7 @@ if (process.env.WIDTH) sim.setSlideParams({ width: Number(process.env.WIDTH) });
 if (process.env.LEGW) sim.setSlideParams({ legWidth: Number(process.env.LEGW) });
 if (process.env.BDIA) sim.setBaffleDiameter(Number(process.env.BDIA));
 if (process.env.BSHIFT) sim.setBaffleShift(Number(process.env.BSHIFT));
+if (process.env.POSTGAP) sim.setPostGap(Number(process.env.POSTGAP));
 
 for (let i = 1; i <= DUR * 60; i++) sim.step(1 / 60);
 const s = sim.snapshot();

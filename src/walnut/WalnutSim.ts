@@ -40,6 +40,8 @@ import {
   MODE_GATE,
   MODE_PADDLE,
   MODE_TWIN,
+  MODE_TWINPOST,
+  POST1_UPSTREAM,
   MODE_WEDGE,
   RAIL_INSET_DEFAULT,
   RAIL_INSET_MAX,
@@ -213,7 +215,9 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
                   ? MODE_AIRFOIL
                   : r.mode === MODE_FISH
                     ? MODE_FISH
-                    : MODE_CAM,
+                    : r.mode === MODE_TWINPOST
+                      ? MODE_TWINPOST
+                      : MODE_CAM,
     angle: n.angle,
     camSpeed: n.camSpeed,
     camSwing: n.camSwing,
@@ -359,6 +363,8 @@ export class WalnutSim {
   gateThickM = GATE_THICK_DEFAULT;
   gateShiftM = 0;
   gateVersion = 0;
+  // 双圆柱串联的两颗间距（m）：第一颗在分叉前 gap 处，第二颗在分叉口。
+  postGapM = POST1_UPSTREAM;
   // 出料带护栏的内侧/外侧横向偏移（m）：改变护栏碰撞体位置，需重建两条出料带。
   railInsetM = RAIL_INSET_DEFAULT;
   railOutsetM = RAIL_OUTSET_DEFAULT;
@@ -496,7 +502,9 @@ export class WalnutSim {
                   ? MODE_AIRFOIL
                   : mode === MODE_FISH
                     ? MODE_FISH
-                    : MODE_CAM;
+                    : mode === MODE_TWINPOST
+                      ? MODE_TWINPOST
+                      : MODE_CAM;
     this.rebuild(d.id);
   }
 
@@ -616,6 +624,16 @@ export class WalnutSim {
 
   gateShift(): number {
     return this.gateShiftM;
+  }
+
+  // 双圆柱串联间距（m）：改变第一颗位置，需重建滑道。
+  setPostGap(v: number) {
+    this.postGapM = Math.max(0.04, Math.min(0.2, v));
+    this.rebuild(3);
+  }
+
+  postGap(): number {
+    return this.postGapM;
   }
 
   // 出料带护栏内侧横向偏移（m，正值向两条带之间移动）；改变护栏碰撞体位置，需重建两条出料带。
@@ -1173,6 +1191,7 @@ export class WalnutSim {
         this.gateLengthM,
         this.gateThickM,
         this.gateShiftM,
+        this.postGapM,
       ),
     );
   }
