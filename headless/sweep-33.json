@@ -1,0 +1,17 @@
+{
+  "idx": 33,
+  "label": "水滴 1.0×",
+  "kind": "水滴翼型",
+  "failRate": 16,
+  "fail": 309,
+  "total": 1937,
+  "a": 645,
+  "b": 1292,
+  "aPct": 33,
+  "throughput": 190,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2080,
+  "durSec": 600
+}

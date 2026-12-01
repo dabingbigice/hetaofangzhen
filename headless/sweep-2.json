@@ -1,0 +1,17 @@
+{
+  "idx": 2,
+  "label": "圆柱 Φ12",
+  "kind": "固定圆柱",
+  "failRate": 14.3,
+  "fail": 274,
+  "total": 1914,
+  "a": 859,
+  "b": 1055,
+  "aPct": 45,
+  "throughput": 190,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2079,
+  "durSec": 600
+}

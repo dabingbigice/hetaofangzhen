@@ -1,0 +1,17 @@
+{
+  "idx": 14,
+  "label": "菱形 18",
+  "kind": "菱形",
+  "failRate": 15.4,
+  "fail": 295,
+  "total": 1913,
+  "a": 935,
+  "b": 978,
+  "aPct": 49,
+  "throughput": 196,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2242,
+  "durSec": 600
+}

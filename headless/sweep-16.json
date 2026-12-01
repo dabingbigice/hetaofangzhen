@@ -1,0 +1,17 @@
+{
+  "idx": 16,
+  "label": "横向椭圆 14",
+  "kind": "横向椭圆",
+  "failRate": 10,
+  "fail": 195,
+  "total": 1956,
+  "a": 1033,
+  "b": 923,
+  "aPct": 53,
+  "throughput": 200,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2349,
+  "durSec": 600
+}

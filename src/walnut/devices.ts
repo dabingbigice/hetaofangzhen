@@ -707,6 +707,7 @@ export function buildDevice(
   gateThick: number = GATE_THICK_DEFAULT,
   gateShift: number = 0,
   postGap: number = POST1_UPSTREAM,
+  shapeScale: number = 1,
 ): BuiltDevice {
   const bodies: CANNON.Body[] = [];
   const kinematics: BuiltDevice["kinematics"] = [];
@@ -929,9 +930,10 @@ export function buildDevice(
           g.dispose();
         }
       } else if (p.mode === MODE_ELLIPSE) {
-        // 椭圆分流器：与最优圆柱同横向尺寸（直径 14cm），沿滑道方向拉长 1.7 倍成椭圆，
-        // 迎流前缘更平缓、尾流更短，减少圆柱绕流的回弹与尾涡。
-        const g = new THREE.CylinderGeometry(ELLIPSE_R, ELLIPSE_R, ELLIPSE_HEIGHT, 28);
+        // 椭圆分流器：与最优圆柱同横向尺寸（基准 14cm，可按 shapeScale 缩放），
+        // 沿滑道方向拉长 1.9 倍成椭圆，迎流前缘更平缓、尾流更短。
+        const R = ELLIPSE_R * shapeScale;
+        const g = new THREE.CylinderGeometry(R, R, ELLIPSE_HEIGHT, 28);
         g.scale(ELLIPSE_LEN_SCALE, 1, 1);
         const epa = g.attributes.position as THREE.BufferAttribute;
         const everts = Array.from(epa.array as Float32Array);
@@ -954,7 +956,7 @@ export function buildDevice(
         // 仿生流线型分流器：Shape 描出截面后沿法向挤出。
         // 水滴翼型：前缘半圆（凸向上游）+ 后缘收敛成尖尾；
         // 鱼嘴形：前缘劈尖 + 后部圆钝，作为"前圆后尖"的对照。
-        const R = p.mode === MODE_AIRFOIL ? AIRFOIL_R : FISH_R;
+        const R = (p.mode === MODE_AIRFOIL ? AIRFOIL_R : FISH_R) * shapeScale;
         const L = p.mode === MODE_AIRFOIL ? AIRFOIL_L : FISH_L;
         const H = p.mode === MODE_AIRFOIL ? AIRFOIL_HEIGHT : FISH_HEIGHT;
         const shape = new THREE.Shape();

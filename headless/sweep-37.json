@@ -1,0 +1,17 @@
+{
+  "idx": 37,
+  "label": "鱼嘴 1.2×",
+  "kind": "鱼嘴形",
+  "failRate": 31.4,
+  "fail": 602,
+  "total": 1915,
+  "a": 860,
+  "b": 1055,
+  "aPct": 45,
+  "throughput": 182,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 1683,
+  "durSec": 600
+}

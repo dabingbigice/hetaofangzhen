@@ -1,0 +1,17 @@
+{
+  "idx": 11,
+  "label": "方形柱 18",
+  "kind": "方形柱",
+  "failRate": 10.2,
+  "fail": 197,
+  "total": 1936,
+  "a": 978,
+  "b": 958,
+  "aPct": 51,
+  "throughput": 200,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2486,
+  "durSec": 600
+}

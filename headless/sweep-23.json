@@ -1,0 +1,17 @@
+{
+  "idx": 23,
+  "label": "挡板 70°@2.0Hz",
+  "kind": "摆动挡板",
+  "failRate": 43.7,
+  "fail": 819,
+  "total": 1875,
+  "a": 892,
+  "b": 983,
+  "aPct": 48,
+  "throughput": 180,
+  "lost": 64,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 4797,
+  "durSec": 600
+}

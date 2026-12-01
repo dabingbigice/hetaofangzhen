@@ -371,6 +371,8 @@ export class WalnutSim {
   gateVersion = 0;
   // 双圆柱串联的两颗间距（m）：第一颗在分叉前 gap 处，第二颗在分叉口。
   postGapM = POST1_UPSTREAM;
+  // 椭圆/水滴/鱼嘴三种流线形状的横向尺寸缩放（1 = 基准 14cm）。
+  shapeScaleM = 1;
   // 出料带护栏的内侧/外侧横向偏移（m）：改变护栏碰撞体位置，需重建两条出料带。
   railInsetM = RAIL_INSET_DEFAULT;
   railOutsetM = RAIL_OUTSET_DEFAULT;
@@ -644,6 +646,16 @@ export class WalnutSim {
 
   postGap(): number {
     return this.postGapM;
+  }
+
+  // 椭圆/水滴/鱼嘴的横向尺寸缩放（1 = 基准），改变几何需重建滑道。
+  setShapeScale(v: number) {
+    this.shapeScaleM = Math.max(0.6, Math.min(1.4, v));
+    this.rebuild(3);
+  }
+
+  shapeScale(): number {
+    return this.shapeScaleM;
   }
 
   // 出料带护栏内侧横向偏移（m，正值向两条带之间移动）；改变护栏碰撞体位置，需重建两条出料带。
@@ -1202,6 +1214,7 @@ export class WalnutSim {
         this.gateThickM,
         this.gateShiftM,
         this.postGapM,
+        this.shapeScaleM,
       ),
     );
   }

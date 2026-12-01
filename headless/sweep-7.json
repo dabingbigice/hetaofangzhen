@@ -1,0 +1,17 @@
+{
+  "idx": 7,
+  "label": "圆柱 Φ14 上游8cm",
+  "kind": "圆柱位移",
+  "failRate": 11.5,
+  "fail": 220,
+  "total": 1918,
+  "a": 912,
+  "b": 1006,
+  "aPct": 48,
+  "throughput": 190,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2047,
+  "durSec": 600
+}

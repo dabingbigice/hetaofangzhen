@@ -158,15 +158,16 @@ function DeviceMesh({
     g.scale(WEDGE_LEN_SCALE, 1, 1);
     return g;
   }, []);
-  // 椭圆分流器网格：与碰撞体同一套顶点变换（圆柱拉长成椭圆）。
+  // 椭圆分流器网格：与碰撞体同一套顶点变换（圆柱拉长成椭圆，尺寸随 shapeScale 缩放）。
   const ellipseGeo = useMemo(() => {
-    const g = new THREE.CylinderGeometry(ELLIPSE_R, ELLIPSE_R, ELLIPSE_HEIGHT, 28);
+    const R = ELLIPSE_R * sim.shapeScaleM;
+    const g = new THREE.CylinderGeometry(R, R, ELLIPSE_HEIGHT, 28);
     g.scale(ELLIPSE_LEN_SCALE, 1, 1);
     return g;
-  }, []);
+  }, [sim.shapeScaleM]);
   // 水滴翼型 / 鱼嘴形网格：与碰撞体使用完全相同的 Shape 描点与挤出参数。
   const airfoilGeo = useMemo(() => {
-    const R = AIRFOIL_R;
+    const R = AIRFOIL_R * sim.shapeScaleM;
     const L = AIRFOIL_L;
     const x0 = -L / 2;
     const shape = new THREE.Shape();
@@ -181,9 +182,9 @@ function DeviceMesh({
     });
     g.rotateX(-Math.PI / 2);
     return g;
-  }, []);
+  }, [sim.shapeScaleM]);
   const fishGeo = useMemo(() => {
-    const R = FISH_R;
+    const R = FISH_R * sim.shapeScaleM;
     const L = FISH_L;
     const x1 = L / 2 - R;
     const shape = new THREE.Shape();
@@ -198,7 +199,7 @@ function DeviceMesh({
     });
     g.rotateX(-Math.PI / 2);
     return g;
-  }, []);
+  }, [sim.shapeScaleM]);
 
   // 只有影响滑道形状的参数变化时才重建几何，避免拖动无关控件时重复计算。
   const slideGeo = useMemo(

@@ -1,0 +1,17 @@
+{
+  "idx": 26,
+  "label": "双闸门 1.2Hz",
+  "kind": "双闸门",
+  "failRate": 34.7,
+  "fail": 672,
+  "total": 1936,
+  "a": 1660,
+  "b": 276,
+  "aPct": 86,
+  "throughput": 198,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2089,
+  "durSec": 600
+}

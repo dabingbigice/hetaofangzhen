@@ -1,0 +1,17 @@
+{
+  "idx": 30,
+  "label": "双圆柱 间距16cm",
+  "kind": "双圆柱",
+  "failRate": 14.2,
+  "fail": 278,
+  "total": 1958,
+  "a": 920,
+  "b": 1038,
+  "aPct": 47,
+  "throughput": 210,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2021,
+  "durSec": 600
+}
