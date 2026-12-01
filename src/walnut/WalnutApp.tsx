@@ -37,6 +37,8 @@ import {
   MODE_FISH,
   MODE_GATE,
   MODE_TWINPOST,
+  MODE_SQUARE,
+  MODE_WIDEELLIPSE,
   MODE_PADDLE,
   MODE_WEDGE,
   parseCamProfile,
@@ -403,6 +405,26 @@ export function WalnutApp() {
               }}
             >
               双圆柱
+            </button>
+            <button
+              className={`btn${mode === MODE_SQUARE ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_SQUARE);
+                setMode(MODE_SQUARE);
+                refresh();
+              }}
+            >
+              方形柱
+            </button>
+            <button
+              className={`btn${mode === MODE_WIDEELLIPSE ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_WIDEELLIPSE);
+                setMode(MODE_WIDEELLIPSE);
+                refresh();
+              }}
+            >
+              横向椭圆
             </button>
           </div>
           {mode === MODE_CAM ? (

@@ -41,6 +41,8 @@ import {
   MODE_PADDLE,
   MODE_TWIN,
   MODE_TWINPOST,
+  MODE_SQUARE,
+  MODE_WIDEELLIPSE,
   POST1_UPSTREAM,
   MODE_WEDGE,
   RAIL_INSET_DEFAULT,
@@ -217,7 +219,11 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
                     ? MODE_FISH
                     : r.mode === MODE_TWINPOST
                       ? MODE_TWINPOST
-                      : MODE_CAM,
+                      : r.mode === MODE_SQUARE
+                        ? MODE_SQUARE
+                        : r.mode === MODE_WIDEELLIPSE
+                          ? MODE_WIDEELLIPSE
+                          : MODE_CAM,
     angle: n.angle,
     camSpeed: n.camSpeed,
     camSwing: n.camSwing,
@@ -504,7 +510,11 @@ export class WalnutSim {
                     ? MODE_FISH
                     : mode === MODE_TWINPOST
                       ? MODE_TWINPOST
-                      : MODE_CAM;
+                      : mode === MODE_SQUARE
+                        ? MODE_SQUARE
+                        : mode === MODE_WIDEELLIPSE
+                          ? MODE_WIDEELLIPSE
+                          : MODE_CAM;
     this.rebuild(d.id);
   }
 

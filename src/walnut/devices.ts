@@ -66,6 +66,12 @@ export const FISH_HEIGHT = 0.08;
 export const MODE_TWINPOST = 8;
 export const POST1_UPSTREAM = 0.12; // 第一颗相对 CAM_S 的上游偏移（m）
 export const POST1_RATIO = 0.85; // 第一颗直径 / 第二颗直径
+// 方形柱：俯视正方形截面，前表面平直、分离点固定，尾流区比圆柱更宽更深，
+// 用于验证"尾流缓冲区越大失败率越低"的假设。
+export const MODE_SQUARE = 9;
+// 横向椭圆：沿滑道横向（z）拉长的椭圆柱，横向覆盖面更宽，用于对比纵向拉长。
+export const MODE_WIDEELLIPSE = 10;
+export const WIDE_LEN_SCALE = 1.6;
 export const BELT_TOP = 0.2;
 // 固定圆柱（挡销）的默认安装位（滑道局部纵向，m）；实际位置 = CAM_S + 位移。
 export const CAM_S = 0.35;
@@ -1014,6 +1020,52 @@ export function buildDevice(
           bodies.push(body);
           g.dispose();
         }
+      } else if (p.mode === MODE_SQUARE) {
+        // 方形柱：俯视正方形截面，前表面平直、分离点固定，尾流区比圆柱更宽更深。
+        const g = new THREE.BoxGeometry(baffleDiameter, BAFFLE_HEIGHT, baffleDiameter);
+        const spa = g.attributes.position as THREE.BufferAttribute;
+        const sverts = Array.from(spa.array as Float32Array);
+        const sidx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) sidx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < spa.count; i++) sidx.push(i);
+        }
+        const body = new CANNON.Body({ mass: 0, material: mats.rail });
+        body.addShape(new CANNON.Trimesh(sverts, sidx));
+        body.position.copy(
+          slidePoint(d, baffleMountS(baffleShift), BAFFLE_HEIGHT / 2 - 0.006, 0),
+        );
+        body.quaternion.copy(q);
+        world.addBody(body);
+        bodies.push(body);
+        g.dispose();
+      } else if (p.mode === MODE_WIDEELLIPSE) {
+        // 横向椭圆：圆柱沿滑道横向（z）拉长，横向覆盖面更宽。
+        const g = new THREE.CylinderGeometry(
+          baffleDiameter / 2,
+          baffleDiameter / 2,
+          BAFFLE_HEIGHT,
+          28,
+        );
+        g.scale(1, 1, WIDE_LEN_SCALE);
+        const wpa2 = g.attributes.position as THREE.BufferAttribute;
+        const wverts2 = Array.from(wpa2.array as Float32Array);
+        const widx2: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) widx2.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < wpa2.count; i++) widx2.push(i);
+        }
+        const body = new CANNON.Body({ mass: 0, material: mats.rail });
+        body.addShape(new CANNON.Trimesh(wverts2, widx2));
+        body.position.copy(
+          slidePoint(d, baffleMountS(baffleShift), BAFFLE_HEIGHT / 2 - 0.006, 0),
+        );
+        body.quaternion.copy(q);
+        world.addBody(body);
+        bodies.push(body);
+        g.dispose();
       } else {
         // 凸轮模式：当前型线与厚度作为运动学 Trimesh，由 WalnutSim 设置摆动相位/角速度。
         // 曲线与厚度都可由界面编辑，渲染与碰撞共用同一份参数。

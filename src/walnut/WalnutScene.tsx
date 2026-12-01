@@ -31,8 +31,10 @@ import {
   MODE_ELLIPSE,
   MODE_FISH,
   MODE_GATE,
+  MODE_SQUARE,
   MODE_TWINPOST,
   MODE_WEDGE,
+  MODE_WIDEELLIPSE,
   outRailGeometry,
   POST1_RATIO,
   post1MountS,
@@ -42,6 +44,7 @@ import {
   WEDGE_LEN_SCALE,
   WEDGE_RADIUS,
   wedgeMountS,
+  WIDE_LEN_SCALE,
 } from "./devices";
 
 // 物理固定步长：每秒 60 步，保证不同屏幕刷新率下运动速度一致。
@@ -420,6 +423,35 @@ function DeviceMesh({
                   </mesh>
                 </group>
               </>
+            ) : p.mode === MODE_SQUARE ? (
+              // 方形柱：俯视正方形，尾流区更宽更深。
+              <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
+                <mesh position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]} castShadow>
+                  <boxGeometry
+                    args={[sim.baffleDiameterM, BAFFLE_HEIGHT, sim.baffleDiameterM]}
+                  />
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
+            ) : p.mode === MODE_WIDEELLIPSE ? (
+              // 横向椭圆：圆柱沿横向（z）拉长，覆盖面更宽。
+              <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
+                <mesh
+                  position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]}
+                  scale={[1, 1, WIDE_LEN_SCALE]}
+                  castShadow
+                >
+                  <cylinderGeometry
+                    args={[
+                      sim.baffleDiameterM / 2,
+                      sim.baffleDiameterM / 2,
+                      BAFFLE_HEIGHT,
+                      28,
+                    ]}
+                  />
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
             ) : (
               // 固定圆柱模式：立在滑道上的圆形挡销，直径与安装位和碰撞体共用同一份参数。
               <group ref={baffleRef} position={[baffleX, 0, 0]}>
