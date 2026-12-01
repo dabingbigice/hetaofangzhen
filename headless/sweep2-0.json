@@ -1,0 +1,17 @@
+{
+  "idx": 0,
+  "label": "圆柱 Φ22",
+  "kind": "大直径圆柱",
+  "failRate": 10.6,
+  "fail": 204,
+  "total": 1927,
+  "a": 1021,
+  "b": 906,
+  "aPct": 53,
+  "throughput": 190,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2069,
+  "durSec": 600
+}

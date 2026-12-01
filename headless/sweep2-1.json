@@ -1,0 +1,17 @@
+{
+  "idx": 1,
+  "label": "圆柱 Φ24",
+  "kind": "大直径圆柱",
+  "failRate": 11.4,
+  "fail": 222,
+  "total": 1953,
+  "a": 1049,
+  "b": 904,
+  "aPct": 54,
+  "throughput": 192,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2045,
+  "durSec": 600
+}

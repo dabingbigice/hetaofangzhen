@@ -39,6 +39,7 @@ import {
   MODE_TWINPOST,
   MODE_SQUARE,
   MODE_WIDEELLIPSE,
+  MODE_POLY,
   MODE_PADDLE,
   MODE_WEDGE,
   parseCamProfile,
@@ -425,6 +426,16 @@ export function WalnutApp() {
               }}
             >
               横向椭圆
+            </button>
+            <button
+              className={`btn${mode === MODE_POLY ? " primary" : ""}`}
+              onClick={() => {
+                sim.setMode(MODE_POLY);
+                setMode(MODE_POLY);
+                refresh();
+              }}
+            >
+              多边形
             </button>
           </div>
           {mode === MODE_CAM ? (

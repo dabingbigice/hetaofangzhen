@@ -39,12 +39,14 @@ import {
   MODE_FISH,
   MODE_GATE,
   MODE_PADDLE,
+  MODE_POLY,
   MODE_TWIN,
   MODE_TWINPOST,
   MODE_SQUARE,
   MODE_WIDEELLIPSE,
   POST1_UPSTREAM,
   MODE_WEDGE,
+  WIDE_LEN_SCALE,
   RAIL_INSET_DEFAULT,
   RAIL_INSET_MAX,
   RAIL_INSET_MIN,
@@ -221,9 +223,11 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
                       ? MODE_TWINPOST
                       : r.mode === MODE_SQUARE
                         ? MODE_SQUARE
-                        : r.mode === MODE_WIDEELLIPSE
-                          ? MODE_WIDEELLIPSE
-                          : MODE_CAM,
+                          : r.mode === MODE_WIDEELLIPSE
+                            ? MODE_WIDEELLIPSE
+                            : r.mode === MODE_POLY
+                              ? MODE_POLY
+                            : MODE_CAM,
     angle: n.angle,
     camSpeed: n.camSpeed,
     camSwing: n.camSwing,
@@ -373,6 +377,12 @@ export class WalnutSim {
   postGapM = POST1_UPSTREAM;
   // 椭圆/水滴/鱼嘴三种流线形状的横向尺寸缩放（1 = 基准 14cm）。
   shapeScaleM = 1;
+  // 方形柱的横向/纵向比（1 = 正方形，>1 = 宽体矩形）。
+  rectRatioM = 1;
+  // 多边形柱的边数（默认六边形）。
+  polySidesM = 6;
+  // 横向椭圆的拉长比（横向直径 = 纵向直径 × 该值）。
+  wideScaleM = WIDE_LEN_SCALE;
   // 出料带护栏的内侧/外侧横向偏移（m）：改变护栏碰撞体位置，需重建两条出料带。
   railInsetM = RAIL_INSET_DEFAULT;
   railOutsetM = RAIL_OUTSET_DEFAULT;
@@ -516,6 +526,8 @@ export class WalnutSim {
                         ? MODE_SQUARE
                         : mode === MODE_WIDEELLIPSE
                           ? MODE_WIDEELLIPSE
+                          : mode === MODE_POLY
+                            ? MODE_POLY
                           : MODE_CAM;
     this.rebuild(d.id);
   }
@@ -656,6 +668,36 @@ export class WalnutSim {
 
   shapeScale(): number {
     return this.shapeScaleM;
+  }
+
+  // 方形柱横向/纵向比（宽体矩形）。
+  setRectRatio(v: number) {
+    this.rectRatioM = Math.max(0.6, Math.min(2.5, v));
+    this.rebuild(3);
+  }
+
+  rectRatio(): number {
+    return this.rectRatioM;
+  }
+
+  // 多边形柱边数。
+  setPolySides(v: number) {
+    this.polySidesM = Math.max(3, Math.min(12, Math.round(v)));
+    this.rebuild(3);
+  }
+
+  polySides(): number {
+    return this.polySidesM;
+  }
+
+  // 横向椭圆拉长比。
+  setWideScale(v: number) {
+    this.wideScaleM = Math.max(1.1, Math.min(3, v));
+    this.rebuild(3);
+  }
+
+  wideScale(): number {
+    return this.wideScaleM;
   }
 
   // 出料带护栏内侧横向偏移（m，正值向两条带之间移动）；改变护栏碰撞体位置，需重建两条出料带。
@@ -1215,6 +1257,9 @@ export class WalnutSim {
         this.gateShiftM,
         this.postGapM,
         this.shapeScaleM,
+        this.rectRatioM,
+        this.polySidesM,
+        this.wideScaleM,
       ),
     );
   }

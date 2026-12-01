@@ -1,0 +1,17 @@
+{
+  "idx": 10,
+  "label": "矩形 20×1.6",
+  "kind": "宽体矩形",
+  "failRate": 12.1,
+  "fail": 236,
+  "total": 1951,
+  "a": 1001,
+  "b": 950,
+  "aPct": 51,
+  "throughput": 196,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2690,
+  "durSec": 600
+}

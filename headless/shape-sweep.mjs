@@ -9,6 +9,8 @@ const WalnutSim = mod.WalnutSim ?? mod.default?.WalnutSim;
 
 const DUR = Number(process.env.DUR ?? 600);
 const IDX = Number(process.env.IDX ?? 0);
+// 输出文件前缀：第一轮 sweep-*，第二轮 sweep2-*，避免覆盖。
+const PREFIX = process.env.PREFIX ?? "sweep";
 
 // 统一基线：完全沿用 Web 端已保存的配置（振动 4.0 → 上料间隔 0.3s，吞吐量保持不变），
 // 只允许修改分流器本身的形状与参数。
@@ -24,54 +26,35 @@ const BASELINE = (sim) => {
 };
 
 export const GROUPS = [
-  // —— A. 固定圆柱：直径 7 档（8~20cm）——
-  { label: "圆柱 Φ8", kind: "固定圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.08); } },
-  { label: "圆柱 Φ10", kind: "固定圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.1); } },
-  { label: "圆柱 Φ12", kind: "固定圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.12); } },
-  { label: "圆柱 Φ14", kind: "固定圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.14); } },
-  { label: "圆柱 Φ16", kind: "固定圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.16); } },
-  { label: "圆柱 Φ18", kind: "固定圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.18); } },
-  { label: "圆柱 Φ20", kind: "固定圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.2); } },
-  // —— B. 圆柱位移（Φ14 上游/下游 8cm）——
-  { label: "圆柱 Φ14 上游8cm", kind: "圆柱位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.14); s.setBaffleShift(-0.08); } },
-  { label: "圆柱 Φ14 下游8cm", kind: "圆柱位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.14); s.setBaffleShift(0.08); } },
-  // —— C. 方形柱：3 档 ——
-  { label: "方形柱 10", kind: "方形柱", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.1); } },
-  { label: "方形柱 14", kind: "方形柱", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.14); } },
-  { label: "方形柱 18", kind: "方形柱", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.18); } },
-  // —— D. 菱形：3 档 ——
-  { label: "菱形 10", kind: "菱形", setup: (s) => { s.setMode(3); s.setBaffleDiameter(0.1); } },
-  { label: "菱形 14", kind: "菱形", setup: (s) => { s.setMode(3); s.setBaffleDiameter(0.14); } },
-  { label: "菱形 18", kind: "菱形", setup: (s) => { s.setMode(3); s.setBaffleDiameter(0.18); } },
-  // —— E. 横向椭圆：3 档 ——
-  { label: "横向椭圆 10", kind: "横向椭圆", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.1); } },
-  { label: "横向椭圆 14", kind: "横向椭圆", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.14); } },
-  { label: "横向椭圆 18", kind: "横向椭圆", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.18); } },
-  // —— F. 纵向椭圆：横向尺寸 3 档 ——
-  { label: "椭圆 0.8×", kind: "纵向椭圆", setup: (s) => { s.setMode(5); s.setShapeScale(0.8); } },
-  { label: "椭圆 1.0×", kind: "纵向椭圆", setup: (s) => { s.setMode(5); s.setShapeScale(1.0); } },
-  { label: "椭圆 1.2×", kind: "纵向椭圆", setup: (s) => { s.setMode(5); s.setShapeScale(1.2); } },
-  // —— G. 摆动挡板：摆幅×摆频 4 组 ——
-  { label: "挡板 45°@1.2Hz", kind: "摆动挡板", setup: (s) => { s.setMode(2); s.setGateLength(0.2); s.setGateSwing(45); s.setGateSpeed(1.2); } },
-  { label: "挡板 60°@1.6Hz", kind: "摆动挡板", setup: (s) => { s.setMode(2); s.setGateLength(0.2); s.setGateSwing(60); s.setGateSpeed(1.6); } },
-  { label: "挡板 70°@2.0Hz", kind: "摆动挡板", setup: (s) => { s.setMode(2); s.setGateLength(0.2); s.setGateSwing(70); s.setGateSpeed(2.0); } },
-  { label: "挡板 60°@2.4Hz", kind: "摆动挡板", setup: (s) => { s.setMode(2); s.setGateLength(0.2); s.setGateSwing(60); s.setGateSpeed(2.4); } },
-  // —— H. 双闸门：摆频 3 档 ——
-  { label: "双闸门 0.8Hz", kind: "双闸门", setup: (s) => { s.setMode(4); s.setGateSpeed(0.8); } },
-  { label: "双闸门 1.2Hz", kind: "双闸门", setup: (s) => { s.setMode(4); s.setGateSpeed(1.2); } },
-  { label: "双闸门 1.6Hz", kind: "双闸门", setup: (s) => { s.setMode(4); s.setGateSpeed(1.6); } },
-  // —— I. 双圆柱串联：间距 4 档 ——
-  { label: "双圆柱 间距9cm", kind: "双圆柱", setup: (s) => { s.setMode(8); s.setBaffleDiameter(0.14); s.setPostGap(0.09); } },
-  { label: "双圆柱 间距12cm", kind: "双圆柱", setup: (s) => { s.setMode(8); s.setBaffleDiameter(0.14); s.setPostGap(0.12); } },
-  { label: "双圆柱 间距16cm", kind: "双圆柱", setup: (s) => { s.setMode(8); s.setBaffleDiameter(0.14); s.setPostGap(0.16); } },
-  { label: "双圆柱 间距20cm", kind: "双圆柱", setup: (s) => { s.setMode(8); s.setBaffleDiameter(0.14); s.setPostGap(0.2); } },
-  // —— J/K/L. 仿生形状：各 3 档横向尺寸 ——
-  { label: "水滴 0.8×", kind: "水滴翼型", setup: (s) => { s.setMode(6); s.setShapeScale(0.8); } },
-  { label: "水滴 1.0×", kind: "水滴翼型", setup: (s) => { s.setMode(6); s.setShapeScale(1.0); } },
-  { label: "水滴 1.2×", kind: "水滴翼型", setup: (s) => { s.setMode(6); s.setShapeScale(1.2); } },
-  { label: "鱼嘴 0.8×", kind: "鱼嘴形", setup: (s) => { s.setMode(7); s.setShapeScale(0.8); } },
-  { label: "鱼嘴 1.0×", kind: "鱼嘴形", setup: (s) => { s.setMode(7); s.setShapeScale(1.0); } },
-  { label: "鱼嘴 1.2×", kind: "鱼嘴形", setup: (s) => { s.setMode(7); s.setShapeScale(1.2); } },
+  // —— A. 大直径圆柱：突破原上限（Φ22/24/26）——
+  { label: "圆柱 Φ22", kind: "大直径圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.22); } },
+  { label: "圆柱 Φ24", kind: "大直径圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.24); } },
+  { label: "圆柱 Φ26", kind: "大直径圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.26); } },
+  // —— B. Φ20 位置扫描 ——
+  { label: "圆柱 Φ20 上游4cm", kind: "圆柱Φ20位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.2); s.setBaffleShift(-0.04); } },
+  { label: "圆柱 Φ20 上游8cm", kind: "圆柱Φ20位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.2); s.setBaffleShift(-0.08); } },
+  { label: "圆柱 Φ20 下游4cm", kind: "圆柱Φ20位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.2); s.setBaffleShift(0.04); } },
+  // —— C. 宽体矩形（方形柱横向加宽）——
+  { label: "矩形 14×1.3", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.14); s.setRectRatio(1.3); } },
+  { label: "矩形 14×1.6", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.14); s.setRectRatio(1.6); } },
+  { label: "矩形 14×2.0", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.14); s.setRectRatio(2.0); } },
+  { label: "矩形 20×1.3", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); } },
+  { label: "矩形 20×1.6", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1.6); } },
+  // —— D. 多边形柱 ——
+  { label: "六边形 Φ20", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.2); s.setPolySides(6); } },
+  { label: "八边形 Φ20", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.2); s.setPolySides(8); } },
+  { label: "六边形 Φ14", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.14); s.setPolySides(6); } },
+  { label: "八边形 Φ14", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.14); s.setPolySides(8); } },
+  // —— E. 横向椭圆拉长比 ——
+  { label: "横向椭圆 14×1.3", kind: "横向椭圆比例", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.14); s.setWideScale(1.3); } },
+  { label: "横向椭圆 14×2.0", kind: "横向椭圆比例", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.14); s.setWideScale(2.0); } },
+  { label: "横向椭圆 20×1.6", kind: "横向椭圆比例", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.2); s.setWideScale(1.6); } },
+  // —— F. 方形柱 20 ——
+  { label: "方形柱 20", kind: "方形柱", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1); } },
+  // —— G. 组合 ——
+  { label: "圆柱 Φ24 上游4cm", kind: "组合", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.24); s.setBaffleShift(-0.04); } },
+  { label: "矩形 20×1.6 上游4cm", kind: "组合", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1.6); s.setBaffleShift(-0.04); } },
+  { label: "六边形 Φ24", kind: "组合", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.24); s.setPolySides(6); } },
 ];
 
 const g = GROUPS[IDX];
@@ -108,7 +91,7 @@ const rec = {
   elapsedSec: Math.round((Date.now() - t0) / 1000),
   durSec: DUR,
 };
-writeFileSync(new URL(`./sweep-${IDX}.json`, import.meta.url), JSON.stringify(rec, null, 2));
+writeFileSync(new URL(`./${PREFIX}-${IDX}.json`, import.meta.url), JSON.stringify(rec, null, 2));
 console.log(
   `[${String(IDX).padStart(2)}] ${g.label.padEnd(16)} 失败率 ${String(s.tightFailRate).padStart(5)}%  ` +
     `(${rec.fail}/${total})  A ${rec.aPct}%  吞吐 ${rec.throughput}  丢失 ${rec.lost}  堵塞 ${rec.jam}  ${rec.elapsedSec}s`,

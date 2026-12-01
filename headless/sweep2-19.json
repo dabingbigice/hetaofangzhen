@@ -1,0 +1,17 @@
+{
+  "idx": 19,
+  "label": "圆柱 Φ24 上游4cm",
+  "kind": "组合",
+  "failRate": 12.5,
+  "fail": 239,
+  "total": 1919,
+  "a": 1051,
+  "b": 868,
+  "aPct": 55,
+  "throughput": 188,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 1828,
+  "durSec": 600
+}

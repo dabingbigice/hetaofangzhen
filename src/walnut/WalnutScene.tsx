@@ -31,6 +31,7 @@ import {
   MODE_ELLIPSE,
   MODE_FISH,
   MODE_GATE,
+  MODE_POLY,
   MODE_SQUARE,
   MODE_TWINPOST,
   MODE_WEDGE,
@@ -44,7 +45,6 @@ import {
   WEDGE_LEN_SCALE,
   WEDGE_RADIUS,
   wedgeMountS,
-  WIDE_LEN_SCALE,
 } from "./devices";
 
 // 物理固定步长：每秒 60 步，保证不同屏幕刷新率下运动速度一致。
@@ -424,12 +424,31 @@ function DeviceMesh({
                   </mesh>
                 </group>
               </>
+            ) : p.mode === MODE_POLY ? (
+              // 多边形柱：正 N 边形截面。
+              <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
+                <mesh position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]} castShadow>
+                  <cylinderGeometry
+                    args={[
+                      sim.baffleDiameterM / 2,
+                      sim.baffleDiameterM / 2,
+                      BAFFLE_HEIGHT,
+                      sim.polySidesM,
+                    ]}
+                  />
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
             ) : p.mode === MODE_SQUARE ? (
               // 方形柱：俯视正方形，尾流区更宽更深。
               <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
                 <mesh position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]} castShadow>
                   <boxGeometry
-                    args={[sim.baffleDiameterM, BAFFLE_HEIGHT, sim.baffleDiameterM]}
+                    args={[
+                      sim.baffleDiameterM,
+                      BAFFLE_HEIGHT,
+                      sim.baffleDiameterM * sim.rectRatioM,
+                    ]}
                   />
                   <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
                 </mesh>
@@ -439,7 +458,7 @@ function DeviceMesh({
               <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
                 <mesh
                   position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]}
-                  scale={[1, 1, WIDE_LEN_SCALE]}
+                  scale={[1, 1, sim.wideScaleM]}
                   castShadow
                 >
                   <cylinderGeometry

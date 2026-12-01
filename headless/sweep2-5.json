@@ -1,0 +1,17 @@
+{
+  "idx": 5,
+  "label": "圆柱 Φ20 下游4cm",
+  "kind": "圆柱Φ20位移",
+  "failRate": 13.6,
+  "fail": 263,
+  "total": 1928,
+  "a": 976,
+  "b": 952,
+  "aPct": 51,
+  "throughput": 188,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2115,
+  "durSec": 600
+}

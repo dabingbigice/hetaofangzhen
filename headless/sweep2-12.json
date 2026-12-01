@@ -1,0 +1,17 @@
+{
+  "idx": 12,
+  "label": "八边形 Φ20",
+  "kind": "多边形",
+  "failRate": 24.5,
+  "fail": 467,
+  "total": 1905,
+  "a": 919,
+  "b": 986,
+  "aPct": 48,
+  "throughput": 206,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 1802,
+  "durSec": 600
+}

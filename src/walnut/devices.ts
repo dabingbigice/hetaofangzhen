@@ -72,6 +72,8 @@ export const MODE_SQUARE = 9;
 // 横向椭圆：沿滑道横向（z）拉长的椭圆柱，横向覆盖面更宽，用于对比纵向拉长。
 export const MODE_WIDEELLIPSE = 10;
 export const WIDE_LEN_SCALE = 1.6;
+// 多边形柱：正 N 边形截面（六边形/八边形等），介于圆与方之间，兼顾圆钝导流与平直迎流面。
+export const MODE_POLY = 11;
 export const BELT_TOP = 0.2;
 // 固定圆柱（挡销）的默认安装位（滑道局部纵向，m）；实际位置 = CAM_S + 位移。
 export const CAM_S = 0.35;
@@ -79,7 +81,7 @@ export const CAM_S = 0.35;
 // 固定圆柱：立在滑道上的圆形挡销，直径和沿斜面的安装位可调，高度固定。
 export const BAFFLE_DIAMETER_DEFAULT = 0.04;
 export const BAFFLE_DIAMETER_MIN = 0.02;
-export const BAFFLE_DIAMETER_MAX = 0.2;
+export const BAFFLE_DIAMETER_MAX = 0.26;
 export const BAFFLE_HEIGHT = 0.08;
 // 圆柱沿斜面的纵向位移（m）：0 为默认安装位，正值向下游（分叉方向）、负值向上游。
 export const BAFFLE_SHIFT_DEFAULT = 0;
@@ -708,6 +710,9 @@ export function buildDevice(
   gateShift: number = 0,
   postGap: number = POST1_UPSTREAM,
   shapeScale: number = 1,
+  rectRatio: number = 1,
+  polySides: number = 6,
+  wideScale: number = WIDE_LEN_SCALE,
 ): BuiltDevice {
   const bodies: CANNON.Body[] = [];
   const kinematics: BuiltDevice["kinematics"] = [];
@@ -1022,9 +1027,35 @@ export function buildDevice(
           bodies.push(body);
           g.dispose();
         }
+      } else if (p.mode === MODE_POLY) {
+        // 多边形柱：正 N 边形截面（六边形/八边形），外接圆直径 = baffleDiameter。
+        const g = new THREE.CylinderGeometry(
+          baffleDiameter / 2,
+          baffleDiameter / 2,
+          BAFFLE_HEIGHT,
+          Math.max(3, Math.round(polySides)),
+        );
+        const ypa = g.attributes.position as THREE.BufferAttribute;
+        const yverts = Array.from(ypa.array as Float32Array);
+        const yidx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) yidx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < ypa.count; i++) yidx.push(i);
+        }
+        const body = new CANNON.Body({ mass: 0, material: mats.rail });
+        body.addShape(new CANNON.Trimesh(yverts, yidx));
+        body.position.copy(
+          slidePoint(d, baffleMountS(baffleShift), BAFFLE_HEIGHT / 2 - 0.006, 0),
+        );
+        body.quaternion.copy(q);
+        world.addBody(body);
+        bodies.push(body);
+        g.dispose();
       } else if (p.mode === MODE_SQUARE) {
-        // 方形柱：俯视正方形截面，前表面平直、分离点固定，尾流区比圆柱更宽更深。
-        const g = new THREE.BoxGeometry(baffleDiameter, BAFFLE_HEIGHT, baffleDiameter);
+        // 方形柱 / 宽体矩形：俯视矩形截面，纵向 = baffleDiameter，横向 = baffleDiameter × rectRatio。
+        // rectRatio=1 为正方形；>1 为横向加宽的宽体矩形，高密度料流下横向铺开更有效。
+        const g = new THREE.BoxGeometry(baffleDiameter, BAFFLE_HEIGHT, baffleDiameter * rectRatio);
         const spa = g.attributes.position as THREE.BufferAttribute;
         const sverts = Array.from(spa.array as Float32Array);
         const sidx: number[] = [];
@@ -1050,7 +1081,7 @@ export function buildDevice(
           BAFFLE_HEIGHT,
           28,
         );
-        g.scale(1, 1, WIDE_LEN_SCALE);
+        g.scale(1, 1, wideScale);
         const wpa2 = g.attributes.position as THREE.BufferAttribute;
         const wverts2 = Array.from(wpa2.array as Float32Array);
         const widx2: number[] = [];
