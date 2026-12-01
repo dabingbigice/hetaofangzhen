@@ -39,8 +39,12 @@ import {
   MODE_TWINPOST,
   MODE_SQUARE,
   MODE_WIDEELLIPSE,
+  MODE_COMB,
+  MODE_DUAL,
   MODE_POLY,
   MODE_PADDLE,
+  MODE_TILT,
+  MODE_VEE,
   MODE_WEDGE,
   parseCamProfile,
   RAIL_INSET_MAX,
@@ -436,6 +440,30 @@ export function WalnutApp() {
               }}
             >
               多边形
+            </button>
+            <button
+              className={`btn${mode === MODE_TILT ? " primary" : ""}`}
+              onClick={() => { sim.setMode(MODE_TILT); setMode(MODE_TILT); refresh(); }}
+            >
+              斜置矩形
+            </button>
+            <button
+              className={`btn${mode === MODE_DUAL ? " primary" : ""}`}
+              onClick={() => { sim.setMode(MODE_DUAL); setMode(MODE_DUAL); refresh(); }}
+            >
+              双矩形
+            </button>
+            <button
+              className={`btn${mode === MODE_VEE ? " primary" : ""}`}
+              onClick={() => { sim.setMode(MODE_VEE); setMode(MODE_VEE); refresh(); }}
+            >
+              V形导流
+            </button>
+            <button
+              className={`btn${mode === MODE_COMB ? " primary" : ""}`}
+              onClick={() => { sim.setMode(MODE_COMB); setMode(MODE_COMB); refresh(); }}
+            >
+              梳齿
             </button>
           </div>
           {mode === MODE_CAM ? (

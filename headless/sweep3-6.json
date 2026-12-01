@@ -1,0 +1,17 @@
+{
+  "idx": 6,
+  "label": "双矩形 20×1.6 缝10cm",
+  "kind": "双矩形",
+  "failRate": 35.8,
+  "fail": 682,
+  "total": 1904,
+  "a": 1669,
+  "b": 235,
+  "aPct": 88,
+  "throughput": 190,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2068,
+  "durSec": 600
+}

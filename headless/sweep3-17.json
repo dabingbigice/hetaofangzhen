@@ -1,0 +1,17 @@
+{
+  "idx": 17,
+  "label": "梳齿 3齿 宽20",
+  "kind": "梳齿",
+  "failRate": 48.1,
+  "fail": 931,
+  "total": 1934,
+  "a": 995,
+  "b": 939,
+  "aPct": 51,
+  "throughput": 202,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2783,
+  "durSec": 600
+}

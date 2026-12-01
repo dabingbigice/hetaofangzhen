@@ -39,12 +39,16 @@ import {
   MODE_FISH,
   MODE_GATE,
   MODE_PADDLE,
+  MODE_COMB,
+  MODE_DUAL,
   MODE_POLY,
+  MODE_TILT,
   MODE_TWIN,
   MODE_TWINPOST,
   MODE_SQUARE,
   MODE_WIDEELLIPSE,
   POST1_UPSTREAM,
+  MODE_VEE,
   MODE_WEDGE,
   WIDE_LEN_SCALE,
   RAIL_INSET_DEFAULT,
@@ -125,6 +129,16 @@ export interface WalnutSimConfig {
 export const CONFIG_STORAGE_KEY = "walnut-sim-config-v1";
 const CONFIG_URL_KEYS = ["mode", "angle", "cam", "swing", "thick", "shift", "incline", "bdia", "bshift", "rinset", "routset", "tight"];
 
+// 全部已实现的分料模式；未知值一律回落到摆动凸轮。
+const KNOWN_MODES = new Set<number>([
+  MODE_CAM, MODE_PADDLE, MODE_GATE, MODE_WEDGE, MODE_TWIN, MODE_ELLIPSE,
+  MODE_AIRFOIL, MODE_FISH, MODE_TWINPOST, MODE_SQUARE, MODE_WIDEELLIPSE,
+  MODE_POLY, MODE_TILT, MODE_DUAL, MODE_VEE, MODE_COMB,
+]);
+function normalizeMode(m: unknown): number {
+  return typeof m === "number" && KNOWN_MODES.has(m) ? m : MODE_CAM;
+}
+
 // 配置校验：数字字段必须有限并钳位到界面可选范围，结构损坏时返回错误文案。
 // 钳位而不是拒绝，是为了旧存档或手改过的数值仍能尽量加载。
 function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
@@ -204,30 +218,7 @@ function sanitizeConfig(raw: unknown): WalnutSimConfig | string {
   }
   return {
     version: 1,
-    mode:
-      r.mode === MODE_PADDLE
-        ? MODE_PADDLE
-        : r.mode === MODE_GATE
-          ? MODE_GATE
-          : r.mode === MODE_WEDGE
-            ? MODE_WEDGE
-            : r.mode === MODE_TWIN
-              ? MODE_TWIN
-              : r.mode === MODE_ELLIPSE
-                ? MODE_ELLIPSE
-                : r.mode === MODE_AIRFOIL
-                  ? MODE_AIRFOIL
-                  : r.mode === MODE_FISH
-                    ? MODE_FISH
-                    : r.mode === MODE_TWINPOST
-                      ? MODE_TWINPOST
-                      : r.mode === MODE_SQUARE
-                        ? MODE_SQUARE
-                          : r.mode === MODE_WIDEELLIPSE
-                            ? MODE_WIDEELLIPSE
-                            : r.mode === MODE_POLY
-                              ? MODE_POLY
-                            : MODE_CAM,
+    mode: normalizeMode(r.mode),
     angle: n.angle,
     camSpeed: n.camSpeed,
     camSwing: n.camSwing,
@@ -383,6 +374,10 @@ export class WalnutSim {
   polySidesM = 6;
   // 横向椭圆的拉长比（横向直径 = 纵向直径 × 该值）。
   wideScaleM = WIDE_LEN_SCALE;
+  // 结构型分料器参数：斜置矩形旋转角（度）、双矩形中间缝宽（m）、V 形半开口角（度）。
+  tiltAngleM = 0;
+  structGapM = 0.06;
+  veeAngleM = 30;
   // 出料带护栏的内侧/外侧横向偏移（m）：改变护栏碰撞体位置，需重建两条出料带。
   railInsetM = RAIL_INSET_DEFAULT;
   railOutsetM = RAIL_OUTSET_DEFAULT;
@@ -505,30 +500,7 @@ export class WalnutSim {
   setMode(mode: number) {
     const d = this.slide();
     if (!d) return;
-    d.params.mode =
-      mode === MODE_PADDLE
-        ? MODE_PADDLE
-        : mode === MODE_GATE
-          ? MODE_GATE
-          : mode === MODE_WEDGE
-            ? MODE_WEDGE
-            : mode === MODE_TWIN
-              ? MODE_TWIN
-              : mode === MODE_ELLIPSE
-                ? MODE_ELLIPSE
-                : mode === MODE_AIRFOIL
-                  ? MODE_AIRFOIL
-                  : mode === MODE_FISH
-                    ? MODE_FISH
-                    : mode === MODE_TWINPOST
-                      ? MODE_TWINPOST
-                      : mode === MODE_SQUARE
-                        ? MODE_SQUARE
-                        : mode === MODE_WIDEELLIPSE
-                          ? MODE_WIDEELLIPSE
-                          : mode === MODE_POLY
-                            ? MODE_POLY
-                          : MODE_CAM;
+    d.params.mode = normalizeMode(mode);
     this.rebuild(d.id);
   }
 
@@ -698,6 +670,36 @@ export class WalnutSim {
 
   wideScale(): number {
     return this.wideScaleM;
+  }
+
+  // 斜置矩形旋转角（度）。
+  setTiltAngle(v: number) {
+    this.tiltAngleM = Math.max(-60, Math.min(60, v));
+    this.rebuild(3);
+  }
+
+  tiltAngle(): number {
+    return this.tiltAngleM;
+  }
+
+  // 双矩形中间缝宽（m）。
+  setStructGap(v: number) {
+    this.structGapM = Math.max(0.02, Math.min(0.15, v));
+    this.rebuild(3);
+  }
+
+  structGap(): number {
+    return this.structGapM;
+  }
+
+  // V 形半开口角（度）。
+  setVeeAngle(v: number) {
+    this.veeAngleM = Math.max(10, Math.min(70, v));
+    this.rebuild(3);
+  }
+
+  veeAngle(): number {
+    return this.veeAngleM;
   }
 
   // 出料带护栏内侧横向偏移（m，正值向两条带之间移动）；改变护栏碰撞体位置，需重建两条出料带。
@@ -1260,6 +1262,9 @@ export class WalnutSim {
         this.rectRatioM,
         this.polySidesM,
         this.wideScaleM,
+        this.tiltAngleM,
+        this.structGapM,
+        this.veeAngleM,
       ),
     );
   }

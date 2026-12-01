@@ -30,10 +30,14 @@ import {
   MODE_CAM,
   MODE_ELLIPSE,
   MODE_FISH,
+  MODE_COMB,
+  MODE_DUAL,
   MODE_GATE,
   MODE_POLY,
   MODE_SQUARE,
+  MODE_TILT,
   MODE_TWINPOST,
+  MODE_VEE,
   MODE_WEDGE,
   MODE_WIDEELLIPSE,
   outRailGeometry,
@@ -424,6 +428,76 @@ function DeviceMesh({
                   </mesh>
                 </group>
               </>
+            ) : p.mode === MODE_TILT ? (
+              // 斜置矩形：最优宽体矩形绕法向旋转 tiltAngle。
+              <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
+                <mesh
+                  position={[0, BAFFLE_HEIGHT / 2 - 0.006, 0]}
+                  rotation-y={(sim.tiltAngleM * Math.PI) / 180}
+                  castShadow
+                >
+                  <boxGeometry
+                    args={[sim.baffleDiameterM, BAFFLE_HEIGHT, sim.baffleDiameterM * sim.rectRatioM]}
+                  />
+                  <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </group>
+            ) : p.mode === MODE_DUAL ? (
+              // 双矩形：两块窄矩形中间留缝。
+              <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
+                {[1, -1].map((side) => {
+                  const totalW = sim.baffleDiameterM * sim.rectRatioM;
+                  const w = Math.max(0.03, (totalW - sim.structGapM) / 2);
+                  return (
+                    <mesh
+                      key={side}
+                      position={[0, BAFFLE_HEIGHT / 2 - 0.006, side * (sim.structGapM / 2 + w / 2)]}
+                      castShadow
+                    >
+                      <boxGeometry args={[sim.baffleDiameterM, BAFFLE_HEIGHT, w]} />
+                      <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                    </mesh>
+                  );
+                })}
+              </group>
+            ) : p.mode === MODE_VEE ? (
+              // V 形导流：两块斜板开口朝上游。
+              <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
+                {[1, -1].map((side) => {
+                  const th = (sim.veeAngleM * Math.PI) / 180;
+                  const L = sim.baffleDiameterM;
+                  return (
+                    <mesh
+                      key={side}
+                      position={[
+                        (L / 2) * Math.cos(th),
+                        BAFFLE_HEIGHT / 2 - 0.006,
+                        side * (L / 2) * Math.sin(th),
+                      ]}
+                      rotation-y={-side * th}
+                      castShadow
+                    >
+                      <boxGeometry args={[L, BAFFLE_HEIGHT, 0.06]} />
+                      <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                    </mesh>
+                  );
+                })}
+              </group>
+            ) : p.mode === MODE_COMB ? (
+              // 梳齿：多个细齿横向排列。
+              <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>
+                {Array.from({ length: Math.max(2, Math.round(sim.polySidesM)) }, (_, i) => {
+                  const N = Math.max(2, Math.round(sim.polySidesM));
+                  const span = sim.baffleDiameterM * sim.rectRatioM;
+                  const z = (i - (N - 1) / 2) * (span / N);
+                  return (
+                    <mesh key={i} position={[0, BAFFLE_HEIGHT / 2 - 0.006, z]} castShadow>
+                      <boxGeometry args={[sim.baffleDiameterM, BAFFLE_HEIGHT, 0.03]} />
+                      <meshStandardMaterial color="#8d979f" metalness={0.6} roughness={0.3} />
+                    </mesh>
+                  );
+                })}
+              </group>
             ) : p.mode === MODE_POLY ? (
               // 多边形柱：正 N 边形截面。
               <group position={[baffleMountS(sim.baffleShiftM), 0, 0]}>

@@ -1,0 +1,17 @@
+{
+  "idx": 7,
+  "label": "V形 20 @20°",
+  "kind": "V形导流",
+  "failRate": 31.9,
+  "fail": 619,
+  "total": 1941,
+  "a": 939,
+  "b": 1002,
+  "aPct": 48,
+  "throughput": 204,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 2322,
+  "durSec": 600
+}

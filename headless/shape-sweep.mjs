@@ -26,35 +26,29 @@ const BASELINE = (sim) => {
 };
 
 export const GROUPS = [
-  // —— A. 大直径圆柱：突破原上限（Φ22/24/26）——
-  { label: "圆柱 Φ22", kind: "大直径圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.22); } },
-  { label: "圆柱 Φ24", kind: "大直径圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.24); } },
-  { label: "圆柱 Φ26", kind: "大直径圆柱", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.26); } },
-  // —— B. Φ20 位置扫描 ——
-  { label: "圆柱 Φ20 上游4cm", kind: "圆柱Φ20位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.2); s.setBaffleShift(-0.04); } },
-  { label: "圆柱 Φ20 上游8cm", kind: "圆柱Φ20位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.2); s.setBaffleShift(-0.08); } },
-  { label: "圆柱 Φ20 下游4cm", kind: "圆柱Φ20位移", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.2); s.setBaffleShift(0.04); } },
-  // —— C. 宽体矩形（方形柱横向加宽）——
-  { label: "矩形 14×1.3", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.14); s.setRectRatio(1.3); } },
-  { label: "矩形 14×1.6", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.14); s.setRectRatio(1.6); } },
-  { label: "矩形 14×2.0", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.14); s.setRectRatio(2.0); } },
-  { label: "矩形 20×1.3", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); } },
-  { label: "矩形 20×1.6", kind: "宽体矩形", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1.6); } },
-  // —— D. 多边形柱 ——
-  { label: "六边形 Φ20", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.2); s.setPolySides(6); } },
-  { label: "八边形 Φ20", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.2); s.setPolySides(8); } },
-  { label: "六边形 Φ14", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.14); s.setPolySides(6); } },
-  { label: "八边形 Φ14", kind: "多边形", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.14); s.setPolySides(8); } },
-  // —— E. 横向椭圆拉长比 ——
-  { label: "横向椭圆 14×1.3", kind: "横向椭圆比例", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.14); s.setWideScale(1.3); } },
-  { label: "横向椭圆 14×2.0", kind: "横向椭圆比例", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.14); s.setWideScale(2.0); } },
-  { label: "横向椭圆 20×1.6", kind: "横向椭圆比例", setup: (s) => { s.setMode(10); s.setBaffleDiameter(0.2); s.setWideScale(1.6); } },
-  // —— F. 方形柱 20 ——
-  { label: "方形柱 20", kind: "方形柱", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1); } },
-  // —— G. 组合 ——
-  { label: "圆柱 Φ24 上游4cm", kind: "组合", setup: (s) => { s.setMode(1); s.setBaffleDiameter(0.24); s.setBaffleShift(-0.04); } },
-  { label: "矩形 20×1.6 上游4cm", kind: "组合", setup: (s) => { s.setMode(9); s.setBaffleDiameter(0.2); s.setRectRatio(1.6); s.setBaffleShift(-0.04); } },
-  { label: "六边形 Φ24", kind: "组合", setup: (s) => { s.setMode(11); s.setBaffleDiameter(0.24); s.setPolySides(6); } },
+  // —— A. 斜置矩形：最优矩形 20×1.3 绕法向旋转 ——
+  { label: "斜置矩形 +15°", kind: "斜置矩形", setup: (s) => { s.setMode(12); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setTiltAngle(15); } },
+  { label: "斜置矩形 -15°", kind: "斜置矩形", setup: (s) => { s.setMode(12); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setTiltAngle(-15); } },
+  { label: "斜置矩形 +30°", kind: "斜置矩形", setup: (s) => { s.setMode(12); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setTiltAngle(30); } },
+  { label: "斜置矩形 -30°", kind: "斜置矩形", setup: (s) => { s.setMode(12); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setTiltAngle(-30); } },
+  // —— B. 双矩形：两块窄矩形中间留缝 ——
+  { label: "双矩形 20×1.3 缝6cm", kind: "双矩形", setup: (s) => { s.setMode(13); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setStructGap(0.06); } },
+  { label: "双矩形 20×1.3 缝10cm", kind: "双矩形", setup: (s) => { s.setMode(13); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setStructGap(0.10); } },
+  { label: "双矩形 20×1.6 缝10cm", kind: "双矩形", setup: (s) => { s.setMode(13); s.setBaffleDiameter(0.2); s.setRectRatio(1.6); s.setStructGap(0.10); } },
+  // —— C. V 形导流：两块斜板开口朝上游 ——
+  { label: "V形 20 @20°", kind: "V形导流", setup: (s) => { s.setMode(14); s.setBaffleDiameter(0.2); s.setVeeAngle(20); } },
+  { label: "V形 20 @30°", kind: "V形导流", setup: (s) => { s.setMode(14); s.setBaffleDiameter(0.2); s.setVeeAngle(30); } },
+  { label: "V形 20 @45°", kind: "V形导流", setup: (s) => { s.setMode(14); s.setBaffleDiameter(0.2); s.setVeeAngle(45); } },
+  { label: "V形 20 @60°", kind: "V形导流", setup: (s) => { s.setMode(14); s.setBaffleDiameter(0.2); s.setVeeAngle(60); } },
+  { label: "V形 14 @45°", kind: "V形导流", setup: (s) => { s.setMode(14); s.setBaffleDiameter(0.14); s.setVeeAngle(45); } },
+  // —— D. 梳齿：多个细齿横向排列 ——
+  { label: "梳齿 3齿 宽26", kind: "梳齿", setup: (s) => { s.setMode(15); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setPolySides(3); } },
+  { label: "梳齿 5齿 宽26", kind: "梳齿", setup: (s) => { s.setMode(15); s.setBaffleDiameter(0.2); s.setRectRatio(1.3); s.setPolySides(5); } },
+  { label: "梳齿 4齿 宽20", kind: "梳齿", setup: (s) => { s.setMode(15); s.setBaffleDiameter(0.2); s.setRectRatio(1.0); s.setPolySides(4); } },
+  // —— E. 补充 ——
+  { label: "斜置矩形 20×1.6 +15°", kind: "斜置矩形", setup: (s) => { s.setMode(12); s.setBaffleDiameter(0.2); s.setRectRatio(1.6); s.setTiltAngle(15); } },
+  { label: "V形 20 @15°", kind: "V形导流", setup: (s) => { s.setMode(14); s.setBaffleDiameter(0.2); s.setVeeAngle(15); } },
+  { label: "梳齿 3齿 宽20", kind: "梳齿", setup: (s) => { s.setMode(15); s.setBaffleDiameter(0.2); s.setRectRatio(1.0); s.setPolySides(3); } },
 ];
 
 const g = GROUPS[IDX];

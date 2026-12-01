@@ -74,6 +74,15 @@ export const MODE_WIDEELLIPSE = 10;
 export const WIDE_LEN_SCALE = 1.6;
 // 多边形柱：正 N 边形截面（六边形/八边形等），介于圆与方之间，兼顾圆钝导流与平直迎流面。
 export const MODE_POLY = 11;
+// —— 结构型分料器（拓扑不同于"单个障碍物"）——
+// 斜置矩形：最优宽体矩形绕滑道法向旋转 tiltAngle，测试朝向影响。
+export const MODE_TILT = 12;
+// 双矩形：两块窄矩形并排、中间留缝，料流被分成三股再合并进两条腿。
+export const MODE_DUAL = 13;
+// V 形导流：两块斜板开口朝上游，像漏斗先收拢再分开。
+export const MODE_VEE = 14;
+// 梳齿：多个细齿横向排列，把料流"梳理"成多股（参考分流棒阵列专利）。
+export const MODE_COMB = 15;
 export const BELT_TOP = 0.2;
 // 固定圆柱（挡销）的默认安装位（滑道局部纵向，m）；实际位置 = CAM_S + 位移。
 export const CAM_S = 0.35;
@@ -713,6 +722,9 @@ export function buildDevice(
   rectRatio: number = 1,
   polySides: number = 6,
   wideScale: number = WIDE_LEN_SCALE,
+  tiltAngle: number = 0,
+  structGap: number = 0.06,
+  veeAngle: number = 30,
 ): BuiltDevice {
   const bodies: CANNON.Body[] = [];
   const kinematics: BuiltDevice["kinematics"] = [];
@@ -1022,6 +1034,115 @@ export function buildDevice(
           const body = new CANNON.Body({ mass: 0, material: mats.rail });
           body.addShape(new CANNON.Trimesh(pverts, pidx));
           body.position.copy(slidePoint(d, it.s, BAFFLE_HEIGHT / 2 - 0.006, 0));
+          body.quaternion.copy(q);
+          world.addBody(body);
+          bodies.push(body);
+          g.dispose();
+        }
+      } else if (p.mode === MODE_TILT) {
+        // 斜置矩形：最优宽体矩形绕滑道法向旋转 tiltAngle，测试朝向影响。
+        const g = new THREE.BoxGeometry(
+          baffleDiameter,
+          BAFFLE_HEIGHT,
+          baffleDiameter * rectRatio,
+        );
+        g.rotateY((tiltAngle * Math.PI) / 180);
+        const tpa = g.attributes.position as THREE.BufferAttribute;
+        const tverts = Array.from(tpa.array as Float32Array);
+        const tidx: number[] = [];
+        if (g.index) {
+          for (let i = 0; i < g.index.count; i++) tidx.push(g.index.getX(i));
+        } else {
+          for (let i = 0; i < tpa.count; i++) tidx.push(i);
+        }
+        const body = new CANNON.Body({ mass: 0, material: mats.rail });
+        body.addShape(new CANNON.Trimesh(tverts, tidx));
+        body.position.copy(
+          slidePoint(d, baffleMountS(baffleShift), BAFFLE_HEIGHT / 2 - 0.006, 0),
+        );
+        body.quaternion.copy(q);
+        world.addBody(body);
+        bodies.push(body);
+        g.dispose();
+      } else if (p.mode === MODE_DUAL) {
+        // 双矩形：两块窄矩形并排、中间留缝 structGap，料流被分成三股再合并进两条腿。
+        const totalW = baffleDiameter * rectRatio;
+        const w = Math.max(0.03, (totalW - structGap) / 2);
+        for (const side of [1, -1]) {
+          const g = new THREE.BoxGeometry(baffleDiameter, BAFFLE_HEIGHT, w);
+          const dpa = g.attributes.position as THREE.BufferAttribute;
+          const dverts = Array.from(dpa.array as Float32Array);
+          const didx: number[] = [];
+          if (g.index) {
+            for (let i = 0; i < g.index.count; i++) didx.push(g.index.getX(i));
+          } else {
+            for (let i = 0; i < dpa.count; i++) didx.push(i);
+          }
+          const body = new CANNON.Body({ mass: 0, material: mats.rail });
+          body.addShape(new CANNON.Trimesh(dverts, didx));
+          body.position.copy(
+            slidePoint(
+              d,
+              baffleMountS(baffleShift),
+              BAFFLE_HEIGHT / 2 - 0.006,
+              side * (structGap / 2 + w / 2),
+            ),
+          );
+          body.quaternion.copy(q);
+          world.addBody(body);
+          bodies.push(body);
+          g.dispose();
+        }
+      } else if (p.mode === MODE_VEE) {
+        // V 形导流：两块斜板开口朝上游，先收拢再分开。顶点在安装位，两臂向下游张开。
+        const th = (veeAngle * Math.PI) / 180;
+        const L = baffleDiameter;
+        for (const side of [1, -1]) {
+          const g = new THREE.BoxGeometry(L, BAFFLE_HEIGHT, 0.06);
+          g.rotateY(-side * th);
+          g.translate(
+            (L / 2) * Math.cos(th),
+            BAFFLE_HEIGHT / 2 - 0.006,
+            side * (L / 2) * Math.sin(th),
+          );
+          const vpa = g.attributes.position as THREE.BufferAttribute;
+          const vverts = Array.from(vpa.array as Float32Array);
+          const vidx: number[] = [];
+          if (g.index) {
+            for (let i = 0; i < g.index.count; i++) vidx.push(g.index.getX(i));
+          } else {
+            for (let i = 0; i < vpa.count; i++) vidx.push(i);
+          }
+          const body = new CANNON.Body({ mass: 0, material: mats.rail });
+          body.addShape(new CANNON.Trimesh(vverts, vidx));
+          body.position.copy(slidePoint(d, baffleMountS(baffleShift), 0, 0));
+          body.quaternion.copy(q);
+          world.addBody(body);
+          bodies.push(body);
+          g.dispose();
+        }
+      } else if (p.mode === MODE_COMB) {
+        // 梳齿：polySides 个细齿（齿宽 3cm）横向排列在 rectRatio × baffleDiameter 宽度内，
+        // 把料流"梳理"成多股再合并进两条腿（参考分流棒阵列专利）。
+        const N = Math.max(2, Math.round(polySides));
+        const span = baffleDiameter * rectRatio;
+        const spacing = span / N;
+        for (let i = 0; i < N; i++) {
+          const z = (i - (N - 1) / 2) * spacing;
+          const g = new THREE.BoxGeometry(baffleDiameter, BAFFLE_HEIGHT, 0.03);
+          const cpa = g.attributes.position as THREE.BufferAttribute;
+          const cverts = Array.from(cpa.array as Float32Array);
+          const cidx: number[] = [];
+          if (g.index) {
+            for (let k = 0; k < g.index.count; k++) cidx.push(g.index.getX(k));
+          } else {
+            for (let k = 0; k < cpa.count; k++) cidx.push(k);
+          }
+          const body = new CANNON.Body({ mass: 0, material: mats.rail });
+          body.addShape(new CANNON.Trimesh(cverts, cidx));
+          body.position.copy(
+            slidePoint(d, baffleMountS(baffleShift), BAFFLE_HEIGHT / 2 - 0.006, z),
+          );
           body.quaternion.copy(q);
           world.addBody(body);
           bodies.push(body);

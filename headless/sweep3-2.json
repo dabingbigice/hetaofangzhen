@@ -1,0 +1,17 @@
+{
+  "idx": 2,
+  "label": "斜置矩形 +30°",
+  "kind": "斜置矩形",
+  "failRate": 40.2,
+  "fail": 769,
+  "total": 1915,
+  "a": 0,
+  "b": 1915,
+  "aPct": 0,
+  "throughput": 192,
+  "lost": 0,
+  "jam": 0,
+  "tightThreshold": 0.2,
+  "elapsedSec": 1828,
+  "durSec": 600
+}
