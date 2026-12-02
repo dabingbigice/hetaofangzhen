@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="docx-page-size" content="A4">
+<title>核桃分料机构仿真实验报告</title>
+<style>
+:root {
+  /* Typography */
+  --fs-h1: 18pt;
+  --fs-h2: 15pt;
+  --fs-h3: 13pt;
+  --fs-body: 12pt;
+  --fs-small: 11pt;
+  --fs-cover-title: 30pt;
+  --fs-cover-sub: 16pt;
+  --ff-heading: "黑体", "SimHei", sans-serif;
+  --ff-body: "宋体", "SimSun", serif;
+  --lh-body: 1.6;
+  --lh-heading: 1.3;
+  --fw-bold: 700;
+  --fw-normal: 400;
+  /* Color */
+  --color-primary: #1a3a5c;
+  --color-text: #212121;
+  --color-muted: #616161;
+  --color-border: #bdbdbd;
+  --color-bg: #f5f5f5;
+  --color-callout-bg: #eef2f6;
+  --color-highlight: #b71c1c;
+  --color-on-primary: #ffffff;
+  --ff-mono: "Courier New", monospace;
+  /* Spacing */
+  --spacing-paragraph: 0.75em;
+  --spacing-section: 2em;
+  --margin-page: 2.5cm;
+  --page-content-width: 16cm;
+}
+@page { margin: var(--margin-page); @bottom-center { content: counter(page); } }
+@page cover { @bottom-center { content: none; } }
+section[role="cover"] { page: cover; }
+body { max-width: var(--page-content-width); margin-left: auto; margin-right: auto; font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); line-height: var(--lh-body); }
+h1 { font-family: var(--ff-heading); font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-primary); margin-top: var(--spacing-section); margin-bottom: var(--spacing-paragraph); text-align: left; line-height: var(--lh-heading); }
+h2 { font-family: var(--ff-heading); font-size: var(--fs-h2); font-weight: var(--fw-bold); color: var(--color-primary); margin-top: var(--spacing-block, 1.2em); margin-bottom: var(--spacing-paragraph); text-align: left; line-height: var(--lh-heading); }
+h3 { font-family: var(--ff-heading); font-size: var(--fs-h3); font-weight: var(--fw-bold); color: var(--color-text); margin-top: var(--spacing-paragraph); margin-bottom: var(--spacing-paragraph); text-align: left; line-height: var(--lh-heading); }
+p { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); text-align: justify; text-indent: 2em; line-height: var(--lh-body); margin-top: 0; margin-bottom: var(--spacing-paragraph); }
+p.no-indent { text-indent: 0; }
+.cover-title { font-family: var(--ff-heading); font-size: var(--fs-cover-title); font-weight: var(--fw-bold); color: var(--color-primary); text-align: center; text-indent: 0; margin-top: 6cm; margin-bottom: 0.5em; line-height: var(--lh-heading); }
+.cover-sub { font-family: var(--ff-heading); font-size: var(--fs-cover-sub); font-weight: var(--fw-normal); color: var(--color-text); text-align: center; text-indent: 0; margin-bottom: 3cm; }
+.cover-meta { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-muted); text-align: center; text-indent: 0; margin-bottom: 0.3em; }
+.toc-title { font-family: var(--ff-heading); font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-primary); text-align: center; text-indent: 0; margin-top: 1em; margin-bottom: 1em; }
+.toc-list, .toc-list ol { list-style: none; }
+.toc-list li { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); text-align: left; margin-bottom: 0.25em; }
+.toc-list ol li { font-size: var(--fs-small); color: var(--color-muted); margin-bottom: 0.15em; }
+table.data-table { width: 100%; border-collapse: collapse; margin-top: var(--spacing-paragraph); margin-bottom: var(--spacing-paragraph); font-family: var(--ff-body); }
+table.data-table caption { font-family: var(--ff-heading); font-size: var(--fs-small); font-weight: var(--fw-bold); color: var(--color-text); text-align: left; padding-bottom: 0.3em; caption-side: top; }
+table.data-table th { font-family: var(--ff-heading); font-size: var(--fs-small); font-weight: var(--fw-bold); color: var(--color-on-primary); background-color: var(--color-primary); text-align: center; padding: 5px 6px; border: 1px solid var(--color-border); }
+table.data-table td { font-family: var(--ff-body); font-size: var(--fs-small); color: var(--color-text); text-align: center; padding: 4px 6px; border: 1px solid var(--color-border); }
+table.data-table td.best { color: var(--color-highlight); font-weight: var(--fw-bold); }
+ul.list-plain { margin-top: 0; margin-bottom: var(--spacing-paragraph); }
+ul.list-plain li { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); text-align: justify; line-height: var(--lh-body); margin-bottom: 0.2em; }
+.callout { border-left: 4px solid var(--color-primary); background: var(--color-callout-bg); padding: 8px 12px; }
+.ref-list { margin-top: 0; margin-bottom: var(--spacing-paragraph); }
+.ref-list li { font-family: var(--ff-body); font-size: var(--fs-small); color: var(--color-text); text-align: left; line-height: var(--lh-body); margin-bottom: 0.3em; }
+code { font-family: var(--ff-mono); font-size: var(--fs-small); color: var(--color-text); }
+pre { font-family: var(--ff-mono); font-size: var(--fs-small); color: var(--color-text); background: var(--color-bg); padding: 8px; white-space: pre-wrap; text-align: left; }
+</style>
+</head>
+<body>
+
+<section role="cover">
+<p class="cover-title">核桃分料机构仿真实验报告</p>
+<p class="cover-sub">基于物理仿真的 15 种分料器、89 组对比实验</p>
+<p class="cover-meta">实验对象：核桃分料机滑道分叉口分料器</p>
+<p class="cover-meta">仿真平台：Three.js + Cannon.js 刚体物理</p>
+<p class="cover-meta">报告日期：2026 年 12 月 2 日</p>
+</section>
+
+<section role="cover">
+<nav class="doc-toc" aria-label="文档目录">
+<p class="toc-title">目 录</p>
+<ol class="toc-list">
+<li><a href="#sec-0">摘要</a></li>
+<li><a href="#sec-1">一、项目背景与目标</a>
+<ol>
+<li><a href="#sec-1-1">1.1 问题</a></li>
+<li><a href="#sec-1-2">1.2 目标</a></li>
+<li><a href="#sec-1-3">1.3 评价指标</a></li>
+</ol>
+</li>
+<li><a href="#sec-2">二、实验方法</a>
+<ol>
+<li><a href="#sec-2-1">2.1 仿真平台</a></li>
+<li><a href="#sec-2-2">2.2 失败率计算口径</a></li>
+<li><a href="#sec-2-3">2.3 两种工况</a></li>
+</ol>
+</li>
+<li><a href="#sec-3">三、实验过程与结果</a>
+<ol>
+<li><a href="#sec-3-1">3.1 阶段一：低密度工况对比</a></li>
+<li><a href="#sec-3-2">3.2 阶段二：高密度工况参数搜索</a></li>
+<li><a href="#sec-3-3">3.3 三轮总排名</a></li>
+</ol>
+</li>
+<li><a href="#sec-4">四、关键发现</a>
+<ol>
+<li><a href="#sec-4-1">4.1 静态导流优于主动摆动</a></li>
+<li><a href="#sec-4-2">4.2 前缘形状决定成败</a></li>
+<li><a href="#sec-4-3">4.3 流线型不等于更好</a></li>
+<li><a href="#sec-4-4">4.4 最优尺寸随密度变化</a></li>
+<li><a href="#sec-4-5">4.5 结构越简单越好</a></li>
+<li><a href="#sec-4-6">4.6 失败率口径排查</a></li>
+</ol>
+</li>
+<li><a href="#sec-5">五、结论与建议</a>
+<ol>
+<li><a href="#sec-5-1">5.1 最终答案</a></li>
+<li><a href="#sec-5-2">5.2 不要用的方案</a></li>
+<li><a href="#sec-5-3">5.3 进一步降低的方向</a></li>
+</ol>
+</li>
+<li><a href="#sec-6">六、附录：工程产出</a></li>
+<li><a href="#sec-7">参考文献</a></li>
+</ol>
+</nav>
+</section>
+
+<section role="body" data-page-restart="1">
+
+<div class="abstract">
+<h1 id="sec-0">摘要</h1>
+<p>本报告基于 Cannon.js 刚体物理仿真，对核桃分料机滑道分叉口的分料器进行了系统性实验。在两种上料工况（低密度 ≈85 粒/min、高密度 ≈195 粒/min）下，共实现并测试了 15 种分料机构与形状、89 组参数配置，每组独立仿真 600 秒。</p>
+<p>实验结果表明：在低密度工况下，固定圆柱 Φ14 配合出料带速 0.8 m/s 可达到 1.1% 的最低失败率；在实际生产的高密度工况（上料间隔 0.3 s）下，最优方案为宽体矩形分料器（纵向 20 cm × 横向 26 cm），失败率 9.0%，较原方案 Φ14 圆柱的 11.2% 降低 2.2 个百分点。实验同时揭示了三条具有普遍意义的规律：静态导流显著优于主动摆动机构、前缘形状（平直 vs 尖锐）决定分料成败、以及最优分料器尺寸随上料密度变化。</p>
+
+</div>
+
+<h1 id="sec-1">一、项目背景与目标</h1>
+<h2 id="sec-1-1">1.1 问题</h2>
+<p>核桃分料机通过振动盘上料，经上料带进入人字形滑道，在分叉口由分料器把连续料流分成两路，分别进入 A/B 两条出料带。实际生产中存在「紧密出料」问题：相邻两粒核桃几乎同时到达同一条出料带，导致后端分选或装袋工序来不及处理。</p>
+<h2 id="sec-1-2">1.2 目标</h2>
+<ul class="list-plain">
+<li>找到出料失败率最低的分料器结构与参数；</li>
+<li>同时保证分料均衡（A/B 两路各约 50%）和吞吐量不下降；</li>
+<li>覆盖实际生产工况（高产能：上料间隔 0.3 s）。</li>
+</ul>
+<h2 id="sec-1-3">1.3 评价指标</h2>
+<table class="data-table">
+<caption>表 1-1 评价指标定义</caption>
+<thead><tr><th>指标</th><th>定义</th><th>目标</th></tr></thead>
+<tbody>
+<tr><td>出料失败率</td><td>同通道相邻两粒间隔 ＜ 0.2 s 的粒数 ÷ 总出料数</td><td>越低越好</td></tr>
+<tr><td>A/B 分料比</td><td>A 通道出料占比</td><td>接近 50%</td></tr>
+<tr><td>吞吐量</td><td>每分钟出料数</td><td>不低于基线</td></tr>
+<tr><td>丢失 / 堵塞</td><td>掉出设备 / 卡住的粒数</td><td>0</td></tr>
+</tbody>
+</table>
+
+<h1 id="sec-2">二、实验方法</h1>
+<h2 id="sec-2-1">2.1 仿真平台</h2>
+<p>物理引擎采用 Cannon.js，核桃使用球体碰撞体，滑道使用 Trimesh 网格，固定 1/60 s 步长、每帧 4 个物理子步防止高速穿透。渲染层使用 Three.js + React Three Fiber，物理与渲染共用同一份几何参数，确保所见即所测。无头测试通过命令行脚本直接驱动仿真核心，不依赖浏览器，每组独立从零开始运行 600 秒。全部 89 组数据以 JSON 存档，报告脚本自动汇总，保证可复现。</p>
+<h2 id="sec-2-2">2.2 失败率计算口径</h2>
+<p>失败率算法经核查确认无缺陷，逻辑如下：</p>
+<pre>对每次出料：
+  lane = A 或 B（按出料带 z 坐标）
+  若 (当前时刻 − 该通道上一粒出料时刻) ＜ 0.2s：
+      当前粒记失败，上一粒追溯记失败
+失败率 = (A失败 + B失败) ÷ (A出料 + B出料)</pre>
+<p>统计为全程累计而非滑动窗口，跑满 10 分钟后读数稳定。Web 端与命令行端共用同一套快照函数，且均为固定 1/60 s 步长。</p>
+<h2 id="sec-2-3">2.3 两种工况</h2>
+<table class="data-table">
+<caption>表 2-1 实验工况设置</caption>
+<thead><tr><th>工况</th><th>振动幅度</th><th>上料间隔</th><th>吞吐量</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>低密度</td><td>0.6</td><td>≈0.7 s</td><td>≈85/min</td><td>原推荐参数</td></tr>
+<tr><td>高密度</td><td>4.0</td><td>0.3 s（下限）</td><td>≈195/min</td><td>实际生产工况</td></tr>
+</tbody>
+</table>
+<p>两种工况下除振动、上料带速、出料带速、配比外，滑道几何完全一致：主槽 30×30 cm、腿槽 20 cm、支腿 86 cm、分叉角 45°、倾角 25°。</p>
+
+<h1 id="sec-3">三、实验过程与结果</h1>
+<h2 id="sec-3-1">3.1 阶段一：低密度工况对比</h2>
+<p>本阶段在不改变产能的前提下探索不同原理的分料器，共测试 11 种机构与形状，验证哪些方向有效。</p>
+<table class="data-table">
+<caption>表 3-1 低密度工况：11 种机构/形状对比（600 s）</caption>
+<thead><tr><th>排名</th><th>机构 / 形状</th><th>原理</th><th>失败率</th><th>A 占比</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>固定圆柱 Φ14</td><td>静态圆钝挡销</td><td class="best">1.1%</td><td>43–52%</td></tr>
+<tr><td>2</td><td>方形柱</td><td>正方形截面</td><td>1.7%</td><td>44–50%</td></tr>
+<tr><td>3</td><td>椭圆分流器</td><td>圆柱沿流向拉长 1.9×</td><td>2.5%</td><td>55–57%</td></tr>
+<tr><td>4</td><td>菱形分流器</td><td>前尖后尖</td><td>2.6%</td><td>偏流</td></tr>
+<tr><td>5</td><td>双圆柱串联</td><td>上游小柱 + 下游大柱</td><td>2.8–3.4%</td><td>41–43%</td></tr>
+<tr><td>6</td><td>横向椭圆</td><td>圆柱横向拉长</td><td>3.8%</td><td>55%</td></tr>
+<tr><td>7</td><td>鱼嘴形</td><td>前尖后圆（仿都江堰）</td><td>3.9%*</td><td>8%（偏流）</td></tr>
+<tr><td>8</td><td>摆动挡板</td><td>绕铰接轴左右摆动</td><td>5.2%</td><td>40–51%</td></tr>
+<tr><td>9</td><td>摆动凸轮（原方案）</td><td>凸轮型线往复摆动</td><td>6.8–9.5%</td><td>43–54%</td></tr>
+<tr><td>10</td><td>双闸门</td><td>两块闸板交替升降</td><td>7.7%</td><td>83%</td></tr>
+<tr><td>11</td><td>水滴翼型</td><td>前圆后尖流线体</td><td>12.4%</td><td>40%</td></tr>
+</tbody>
+</table>
+<p class="no-indent" style="font-size:var(--fs-small);color:var(--color-muted);text-align:left;">注：鱼嘴形的 3.9% 为假象，92% 的料被劈向 B 侧，A 通道样本不足。</p>
+<p>阶段结论：固定圆柱 Φ14 最优（1.1%）；主动机构（凸轮、挡板、闸门）全部劣于静态机构；仿生流线型反而更差。</p>
+
+<h2 id="sec-3-2">3.2 阶段二：高密度工况参数搜索</h2>
+<p>实际生产为 0.3 s 上料间隔，需在该工况下重新寻找最优。本阶段分三轮共 78 组，每组 600 s。</p>
+<h3>3.2.1 第一轮：直径扫描与全形状对比（38 组）</h3>
+<p>圆柱直径是最核心的一条曲线：直径从 Φ8 增至 Φ20 失败率单调下降，Φ20 触底，再大反而回升（两侧通道过窄）；A 占比同步从 40% 改善到 51%。</p>
+<table class="data-table">
+<caption>表 3-2 圆柱直径扫描（高密度工况）</caption>
+<thead><tr><th>Φ8</th><th>Φ10</th><th>Φ12</th><th>Φ14</th><th>Φ16</th><th>Φ18</th><th>Φ20</th><th>Φ22</th><th>Φ24</th><th>Φ26</th></tr></thead>
+<tbody><tr><td>16.6%</td><td>14.4%</td><td>14.3%</td><td>11.2%</td><td>10.7%</td><td>10.9%</td><td class="best">9.9%</td><td>10.6%</td><td>11.4%</td><td>10.9%</td></tr></tbody>
+</table>
+<table class="data-table">
+<caption>表 3-3 高密度工况全形状对比（第一、二轮）</caption>
+<thead><tr><th>类别</th><th>最优配置</th><th>失败率</th><th>评价</th></tr></thead>
+<tbody>
+<tr><td>宽体矩形</td><td>20×1.3</td><td class="best">9.0%</td><td>纵向 20 × 横向 26 cm，新最优</td></tr>
+<tr><td>六边形</td><td>Φ24</td><td>9.2%</td><td>比同尺寸圆柱 Φ24（11.4%）好得多</td></tr>
+<tr><td>圆柱</td><td>Φ20</td><td>9.9%</td><td>基准</td></tr>
+<tr><td>横向椭圆</td><td>14×1.6</td><td>10.0%</td><td>吞吐最高 200/min</td></tr>
+<tr><td>方形柱</td><td>18</td><td>10.2%</td><td>尺寸不敏感（10.2–10.5%）</td></tr>
+<tr><td>纵向椭圆</td><td>1.2×</td><td>14.4%</td><td>差</td></tr>
+<tr><td>菱形</td><td>10</td><td>15.1%</td><td>差</td></tr>
+<tr><td>水滴翼型</td><td>1.2×</td><td>15.1%</td><td>差</td></tr>
+<tr><td>八边形</td><td>Φ20</td><td>24.5%</td><td>顶点朝前，见 4.2</td></tr>
+<tr><td>鱼嘴形</td><td>1.2×</td><td>31.4%</td><td>严重偏流</td></tr>
+<tr><td>摆动挡板</td><td>45°@1.2Hz</td><td>31.7%</td><td>高频丢料 29–64 粒</td></tr>
+<tr><td>双闸门</td><td>1.2Hz</td><td>34.7%</td><td>A 占 86%</td></tr>
+</tbody>
+</table>
+<h3>3.2.2 第三轮：结构型分料器（18 组）</h3>
+<p>参考工业分料器与仿生结构，实现了四种拓扑不同于「单个障碍物」的结构，全部失败。</p>
+<table class="data-table">
+<caption>表 3-4 结构型分料器（第三轮）</caption>
+<thead><tr><th>结构</th><th>灵感来源</th><th>最优失败率</th><th>A 占比</th><th>失败原因</th></tr></thead>
+<tbody>
+<tr><td>斜置矩形</td><td>最优矩形旋转 ±15°/30°</td><td>40.1%</td><td>0% / 100%</td><td>旋转成斜面，料全走一侧</td></tr>
+<tr><td>双矩形</td><td>工业双通道 / 鱼鳃</td><td>35.0%</td><td>84–90%</td><td>中缝集中料流撞脊偏流</td></tr>
+<tr><td>V 形导流</td><td>漏斗 / Murray 分叉</td><td>29.4%</td><td>50%</td><td>均衡但 V 内堆积</td></tr>
+<tr><td>梳齿</td><td>分流棒阵列专利</td><td>19.4%</td><td>51%</td><td>齿距越小越差</td></tr>
+</tbody>
+</table>
+
+<h2 id="sec-3-3">3.3 三轮总排名</h2>
+<table class="data-table">
+<caption>表 3-5 高密度工况总排名（78 组）</caption>
+<thead><tr><th>排名</th><th>分料器</th><th>失败率</th><th>A 占比</th><th>吞吐</th><th>轮次</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>宽体矩形 20×1.3</td><td class="best">9.0%</td><td>51%</td><td>194/min</td><td>R2</td></tr>
+<tr><td>2</td><td>六边形 Φ24</td><td>9.2%</td><td>51%</td><td>184/min</td><td>R2</td></tr>
+<tr><td>3</td><td>圆柱 Φ20</td><td>9.9%</td><td>51%</td><td>186/min</td><td>R1</td></tr>
+<tr><td>4</td><td>横向椭圆 14×1.6</td><td>10.0%</td><td>53%</td><td>200/min</td><td>R1</td></tr>
+<tr><td>5</td><td>方形柱 18</td><td>10.2%</td><td>51%</td><td>200/min</td><td>R1</td></tr>
+<tr><td>…</td><td>第三轮新结构</td><td>≥19.4%</td><td>—</td><td>—</td><td>R3</td></tr>
+</tbody>
+</table>
+
+<h1 id="sec-4">四、关键发现</h1>
+<h2 id="sec-4-1">4.1 静态导流优于主动摆动</h2>
+<p>所有会动的机构都明显更差，且上料密度越高差距越大。运动部件扫过时必然「推」料，会把相邻两粒一起推入同一通道，这恰恰是紧密出料的定义。高密度下料流来不及让开，挡板还会把料扫出滑道（丢失 29–64 粒）。</p>
+<table class="data-table">
+<caption>表 4-1 主动机构与静态机构对比</caption>
+<thead><tr><th>机构</th><th>低密度</th><th>高密度</th></tr></thead>
+<tbody>
+<tr><td>摆动凸轮</td><td>9.5%</td><td>—</td></tr>
+<tr><td>摆动挡板</td><td>5.2%</td><td>31.7–44.7%</td></tr>
+<tr><td>双闸门</td><td>7.7%</td><td>34.7–36.3%</td></tr>
+<tr><td>静态圆柱</td><td class="best">1.1%</td><td class="best">9.9%</td></tr>
+</tbody>
+</table>
+
+<h2 id="sec-4-2">4.2 前缘形状决定成败：平直好，尖锐差</h2>
+<p>八边形比六边形差一倍多，原因是 CylinderGeometry 生成八边形时顶点恰好落在正前方形成尖角，而六边形正前方是平边。关键不是边数，是前缘朝向。</p>
+<table class="data-table">
+<caption>表 4-2 前缘形状与失败率</caption>
+<thead><tr><th>前缘</th><th>机构</th><th>失败率</th></tr></thead>
+<tbody>
+<tr><td>平直</td><td>宽体矩形 20×1.3</td><td class="best">9.0%</td></tr>
+<tr><td>平直</td><td>六边形 Φ24（平边朝前）</td><td>9.2%</td></tr>
+<tr><td>圆弧</td><td>圆柱 Φ20</td><td>9.9%</td></tr>
+<tr><td>尖锐</td><td>八边形 Φ20（顶点朝前）</td><td>24.5%</td></tr>
+<tr><td>尖锐</td><td>鱼嘴形</td><td>31.4%</td></tr>
+</tbody>
+</table>
+
+<h2 id="sec-4-3">4.3 颗粒流中「流线型」不等于「更好」</h2>
+<p>低密度工况下的反直觉发现：尾流越小，失败率越高。圆柱后方的低速回流区实际上是「缓冲带」，能把颗粒拉开间距；尖尾把缓冲区削掉了，颗粒贴着流线快速滑过反而更容易并排。这与空气动力学的直觉完全相反，但与颗粒流文献的机制一致。</p>
+<table class="data-table">
+<caption>表 4-3 尾流大小与失败率（低密度工况）</caption>
+<thead><tr><th>形状</th><th>尾流</th><th>失败率</th></tr></thead>
+<tbody>
+<tr><td>圆柱</td><td>最大</td><td class="best">1.1%</td></tr>
+<tr><td>椭圆</td><td>较小</td><td>2.5%</td></tr>
+<tr><td>水滴翼型</td><td>最小</td><td>12.4%</td></tr>
+</tbody>
+</table>
+
+<h2 id="sec-4-4">4.4 最优尺寸随上料密度变化</h2>
+<p>高密度料流又宽又厚，需要更大的挡柱才能有效分离。Φ14 在高密度下只能到 11.2%。没有「万能最优」，必须按实际产能选型。</p>
+<table class="data-table">
+<caption>表 4-4 两种工况下的最优分料器</caption>
+<thead><tr><th>工况</th><th>最优分料器</th><th>失败率</th></tr></thead>
+<tbody>
+<tr><td>低密度（振动 0.6，≈85/min）</td><td>圆柱 Φ14</td><td>1.1%</td></tr>
+<tr><td>高密度（振动 4.0，≈195/min）</td><td>宽体矩形 20×1.3</td><td class="best">9.0%</td></tr>
+</tbody>
+</table>
+
+<h2 id="sec-4-5">4.5 结构越简单越好</h2>
+<p>三轮 78 组验证：「单个大尺寸、平直前缘、静态障碍物」是高密度工况的最优拓扑。任何多部件组合（斜置、双柱、V 形、梳齿）都引入新的偏流面或狭窄通道，料流来不及重新分布。</p>
+
+<h2 id="sec-4-6">4.6 失败率口径排查</h2>
+<p>Web 端 8% 与命令行 1.1% 的差异经复现验证来自配置而非算法：Web 端保存的参数里振动幅度为 4.0，使上料间隔压到下限 0.3 s，吞吐从 85 飙到 196/min，料流密度翻倍。推荐配置下 Web 端与命令行一致（1.0% vs 1.1%）。</p>
+
+<h1 id="sec-5">五、结论与建议</h1>
+<h2 id="sec-5-1">5.1 最终答案</h2>
+<p class="callout">&nbsp;&nbsp;保持当前产能（0.3 s 上料间隔）的最优分料器：宽体矩形 20×1.3（纵向 20 cm × 横向 26 cm），失败率 9.0%，A/B 各 51%。</p>
+<table class="data-table">
+<caption>表 5-1 原方案与最优方案对比</caption>
+<thead><tr><th>指标</th><th>原方案 Φ14 圆柱</th><th>宽体矩形 20×1.3</th><th>改善</th></tr></thead>
+<tbody>
+<tr><td>失败率</td><td>11.2%</td><td class="best">9.0%</td><td>−2.2pp（相对降 20%）</td></tr>
+<tr><td>A/B 分料比</td><td>47%</td><td>51%</td><td>更均衡</td></tr>
+<tr><td>吞吐量</td><td>202/min</td><td>194/min</td><td>基本持平</td></tr>
+</tbody>
+</table>
+<p>次选：六边形 Φ24（9.2%）、圆柱 Φ20（9.9%，加工最容易）。</p>
+<h2 id="sec-5-2">5.2 不要用的方案</h2>
+<p>挡板（32–45%，丢料）、双闸门（35%，偏流 86%）、鱼嘴（31%）、八边形（24%）、斜置矩形（40%，偏流 0/100%）、双矩形（35%，偏流 90%）、V 形（29%）、菱形 / 纵向椭圆 / 水滴（14–17%）。</p>
+<h2 id="sec-5-3">5.3 进一步降低的方向</h2>
+<p>9.0% 已接近当前滑道几何（主槽 30 cm）的极限。要再往下压，需要放宽几何约束：主槽加宽到 40 cm 后挡墙可做到 30 cm 以上，预计还能再降 1–2 个百分点。这是改滑道模型，不是换分料器。</p>
+
+<h1 id="sec-6">六、附录：工程产出</h1>
+<table class="data-table">
+<caption>表 6-1 工程产出清单</caption>
+<thead><tr><th>项目</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>新增机构模式</td><td>15 种（src/walnut/devices.ts），界面 15 个按钮可切换</td></tr>
+<tr><td>运行时参数</td><td>圆柱直径上限 0.2→0.26 m、矩形横向比、多边形边数、椭圆拉长比、斜置角、双柱缝宽、V 形角</td></tr>
+<tr><td>实验脚本</td><td>shape-sweep.mjs（参数搜索）、sweep-report.mjs（自动汇总）、repro-web.mjs（口径排查）</td></tr>
+<tr><td>数据存档</td><td>89 组 JSON（headless/sweep*.json）</td></tr>
+<tr><td>配套报告</td><td>《实验报告-分流器参数搜索.md》（78 组完整数据）、《实验报告-分料机构对比.md》（低密度阶段）</td></tr>
+</tbody>
+</table>
+
+<div class="references">
+<h1 id="sec-7">参考文献</h1>
+<ol class="ref-list">
+<li>Zuriguel I, et al. Clogging of granular materials in silos: effect of an obstacle above the outlet. Granular Matter / PRL.</li>
+<li>中国科学院科学通报. 漏斗颗粒流的物理因素影响研究. DOI: 10.1360/SSPMA-2020-0161.</li>
+<li>专利 CN108525730A. 基于杨辉三角的颗粒流分流装置.</li>
+<li>多分支石灰石输送管路偏流特性的 CPFD 数值模拟（硕士学位论文）.</li>
+</ol>
+</div>
+<p>本报告全部数据来自 Cannon.js 物理仿真，每组 600 秒，实验脚本与原始数据均存档可复现。</p>
+
+</section>
+</body>
+</html>
