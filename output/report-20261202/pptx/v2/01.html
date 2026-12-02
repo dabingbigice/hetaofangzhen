@@ -1,0 +1,52 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
+<div class="grid"></div>
+<div class="hud-top"></div>
+<div class="corner tl"></div><div class="corner br"></div>
+<div class="tag tl">[ WALNUT SPLITTER LAB ]</div>
+<div class="tag tr num">EXPERIMENT REPORT / 2026.12</div>
+
+<!-- 右侧发光环 + 波形 -->
+<svg style="position:absolute;right:60px;top:150px;width:420px;height:420px" viewBox="0 0 420 420">
+  <circle cx="210" cy="210" r="150" fill="none" stroke="rgba(0,212,255,.15)" stroke-width="1"/>
+  <circle cx="210" cy="210" r="120" fill="none" stroke="rgba(0,212,255,.25)" stroke-width="1" stroke-dasharray="4 6"/>
+  <circle cx="210" cy="210" r="90" fill="none" stroke="#00D4FF" stroke-width="2" stroke-dasharray="120 400" style="filter:drop-shadow(0 0 8px #00D4FF)"/>
+  <circle cx="210" cy="210" r="60" fill="none" stroke="rgba(59,130,246,.6)" stroke-width="1.5"/>
+  <circle cx="210" cy="210" r="6" fill="#00D4FF" style="filter:drop-shadow(0 0 10px #00D4FF)"/>
+  <g stroke="rgba(0,212,255,.3)" stroke-width="1">
+    <line x1="210" y1="30" x2="210" y2="60"/><line x1="210" y1="360" x2="210" y2="390"/>
+    <line x1="30" y1="210" x2="60" y2="210"/><line x1="360" y1="210" x2="390" y2="210"/>
+  </g>
+</svg>
+
+<div style="position:absolute;left:70px;top:120px;width:760px">
+  <div class="kicker">PHYSICS SIMULATION / CANNON.JS</div>
+  <div style="font-size:64px;font-weight:700;line-height:1.25;letter-spacing:2px">
+    核桃分料机构<br>
+    <span class="glow">仿真实验报告</span>
+  </div>
+  <div style="margin-top:22px;font-size:20px;color:var(--muted);line-height:1.7">
+    15 种分料器 · 89 组对比实验 · 600 s/组<br>
+    从凸轮到宽体矩形，寻找失败率最低的那一块
+  </div>
+</div>
+
+<!-- 底部三个大数字 -->
+<div style="position:absolute;left:70px;bottom:120px;display:flex;gap:80px">
+  <div>
+    <div class="num glow" style="font-size:60px;line-height:1">1.1<span style="font-size:32px">%</span></div>
+    <div style="font-size:14px;color:var(--muted);margin-top:8px;letter-spacing:1px">低密度最优</div>
+    <div style="font-size:12px;color:var(--dim);margin-top:4px">圆柱 Φ14</div>
+  </div>
+  <div>
+    <div class="num glow" style="font-size:60px;line-height:1">9.0<span style="font-size:32px">%</span></div>
+    <div style="font-size:14px;color:var(--muted);margin-top:8px;letter-spacing:1px">高密度最优</div>
+    <div style="font-size:12px;color:var(--dim);margin-top:4px">宽体矩形 20×1.3</div>
+  </div>
+  <div>
+    <div class="num" style="font-size:60px;line-height:1;color:var(--ink)">89</div>
+    <div style="font-size:14px;color:var(--muted);margin-top:8px;letter-spacing:1px">组实验</div>
+    <div style="font-size:12px;color:var(--dim);margin-top:4px">15 种机构 · 3 轮搜索</div>
+  </div>
+</div>
+<div class="brand">WALNUT SPLITTER / SIMULATION REPORT</div>
+</body></html>

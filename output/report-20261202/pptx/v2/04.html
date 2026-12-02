@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
+<div class="grid"></div><div class="hud-top"></div>
+<div class="corner tl"></div><div class="corner br"></div>
+<div class="tag tl">[ WALNUT SPLITTER LAB ]</div><div class="tag tr num">02 / METHOD</div>
+  <div class="head"><div class="kicker">02 / 实验方法</div><div class="h-title">四步走：仿真 → 判定 → 统计 → 对比</div><div class="h-sub">物理与渲染共用同一份几何，确保所见即所测</div><div class="rule"></div></div>
+  <div style="position:absolute;left:60px;top:250px;display:flex;gap:30px">
+    <div class="panel" style="width:265px;height:230px;padding:20px;position:relative">
+      <div class="num glow" style="font-size:30px">01</div>
+      <div style="font-size:17px;font-weight:700;margin-top:10px">刚体物理仿真</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:12px">Cannon.js，球体 + Trimesh 滑道，1/60 s 步长、4 子步防穿透</div>
+      <div style="position:absolute;right:-26px;top:100px;color:var(--cyan);font-size:26px">▸</div>
+    </div>
+    <div class="panel" style="width:265px;height:230px;padding:20px;position:relative">
+      <div class="num glow" style="font-size:30px">02</div>
+      <div style="font-size:17px;font-weight:700;margin-top:10px">出料判定</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:12px">质心越过出料带末端即计数，按 z 坐标分 A / B 通道</div>
+      <div style="position:absolute;right:-26px;top:100px;color:var(--cyan);font-size:26px">▸</div>
+    </div>
+    <div class="panel" style="width:265px;height:230px;padding:20px;position:relative">
+      <div class="num glow" style="font-size:30px">03</div>
+      <div style="font-size:17px;font-weight:700;margin-top:10px">失败率口径</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:12px">同通道相邻两粒 < 0.2 s，两粒都算失败，全程累计</div>
+      <div style="position:absolute;right:-26px;top:100px;color:var(--cyan);font-size:26px">▸</div>
+    </div>
+    <div class="panel" style="width:265px;height:230px;padding:20px;position:relative">
+      <div class="num glow" style="font-size:30px">04</div>
+      <div style="font-size:17px;font-weight:700;margin-top:10px">两种工况</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:12px">低密度 ≈85 粒/min；高密度 ≈195 粒/min（生产工况）</div>
+      
+    </div></div>
+  <div class="panel" style="position:absolute;left:60px;right:60px;top:520px;height:110px;padding:20px 26px">
+    <div class="p-title">可复现</div>
+    <div style="margin-top:10px;font-size:15px;color:var(--ink);line-height:1.7">
+      每组独立从零开始跑 <span class="glow num">600 s</span>，89 组数据以 JSON 存档，报告脚本自动汇总。Web 端与命令行共用同一套物理核心与失败率算法。
+    </div>
+  </div>
+  <div class="pageno num">04 / 14</div><div class="brand">WALNUT SPLITTER / SIMULATION REPORT</div></body></html>
